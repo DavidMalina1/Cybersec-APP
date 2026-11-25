@@ -1,0 +1,100 @@
+# CyberSecurity APP – Backend
+
+REST API for the application that manages the cybersecurity of client companies.
+**Node.js + TypeScript + Express 5**, connected to the PostgreSQL database in Supabase.
+
+## Getting started
+
+You need **Node.js 20+** ([nodejs.org](https://nodejs.org)).
+
+1. Install the dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env`.
+3. In Supabase, click **Connect** (top of the *CyberSecurity APP* project) → **Session pooler** → copy the URI.
+   Put it in `DATABASE_URL` in `.env` and replace `[YOUR-PASSWORD]` with the database password
+   (reset it in *Project Settings → Database* if you forgot it).
+4. Start the server in development mode (it restarts on every change):
+   ```bash
+   npm run dev
+   ```
+5. Open <http://localhost:3000/api/health> in the browser. You should see `{"status":"ok","database":"connected"}`.
+
+For production: `npm run build`, then `npm start`.
+
+> `.env` contains the database password. Never push it to GitHub (it is already in `.gitignore`).
+
+## Structure
+
+```
+src/
+  server.ts          starts the server
+  app.ts             configures Express and mounts the routes
+  db.ts              the Postgres connection (pool)
+  crud.ts            INSERT / UPDATE / DELETE helpers
+  schemas.ts         validation of incoming data (Zod)
+  errors.ts          turns errors into HTTP responses
+  routes/            one file per resource
+db/
+  schema.sql         tables, indexes, functions, views (for a fresh install)
+  seed.sql           test data (empties the tables first!)
+  migrations/
+    001_translate_to_english.sql   converts the old Romanian database in place
+```
+
+## Endpoints
+
+| Method | Route | What it does | F |
+|---|---|---|---|
+| GET | `/api/clients?q=gamma` | list clients / search by name or tax ID | 4 |
+| GET | `/api/clients/:id` | one client | 1 |
+| GET | `/api/clients/:id/assets` | the client's assets | 1 |
+| GET | `/api/clients/:id/history` | the client's incidents + vulnerabilities | 7 |
+| GET | `/api/clients/:id/risk` | risk score (the `client_risk_score` function) | proc. |
+| POST / PATCH / DELETE | `/api/clients`, `/api/clients/:id` | create / update / delete | 1 |
+| GET | `/api/assets?ip=192.168&client_id=2` | list assets / search by IP | 4 |
+| GET | `/api/assets/:id/vulnerabilities` | vulnerabilities found on the asset | 3 |
+| POST / PATCH / DELETE | `/api/assets`, `/api/assets/:id` | create / update / delete | 1 |
+| GET | `/api/analysts`, `/api/analysts/:id` | analysts | – |
+| GET | `/api/analysts/:id/incidents` | the analyst's open incidents | 5 |
+| POST / PATCH / DELETE | `/api/analysts`, `/api/analysts/:id` | manage analysts | – |
+| GET | `/api/vulnerabilities` | the CVE catalog | – |
+| POST / PATCH / DELETE | `/api/vulnerabilities`, `/api/vulnerabilities/:id` | manage the catalog | – |
+| GET | `/api/incidents?status=open&analyst_id=1&client_id=3` | incidents, with filters | 5 |
+| POST | `/api/incidents` | report an incident | 2 |
+| PATCH | `/api/incidents/:id/status` | change status (`{"status":"resolved"}`) | 6 |
+| PATCH / DELETE | `/api/incidents/:id` | update / delete | – |
+| GET | `/api/detections?asset_id=7&status=open` | detected vulnerabilities | 3 |
+| POST | `/api/detections` | record a scan result | 3 |
+| PATCH | `/api/detections/:assetId/:vulnerabilityId/remediate` | mark as remediated | 6 |
+| DELETE | `/api/detections/:assetId/:vulnerabilityId` | delete a detection | – |
+| GET | `/api/reports/monthly` | incidents per month and severity (chart) | 8 |
+| GET | `/api/reports/risk` | clients ranked by risk | proc. |
+| GET | `/api/reports/open-incidents` | every unresolved incident | 5 |
+
+Allowed values: severity `low` · `medium` · `high` · `critical`; incident status `open` · `in progress` · `resolved`;
+detection status `open` · `remediated`.
+
+### Example
+
+```bash
+curl -X POST http://localhost:3000/api/incidents \
+  -H "Content-Type: application/json" \
+  -d '{"type":"phishing","severity":"high","asset_id":2,"analyst_id":1}'
+```
+
+## Error responses
+
+| Code | When |
+|---|---|
+| 400 | invalid data (missing field, unknown severity, CVSS > 10, ID that is not a number, referenced record missing) |
+| 404 | the resource does not exist |
+| 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |
+
+Every error has the shape `{"error": "message", "details": [...]}`.
+
+## Security
+
+Every table has Row Level Security enabled with no policies, so the public Supabase API (`anon` key) sees nothing.
+Only this backend reads the data, through the direct connection in `.env`, which stays on the server.

@@ -1,0 +1,63 @@
+import type { ErrorRequestHandler, RequestHandler } from "express";
+import { z, ZodError } from "zod";
+
+/** An error with an HTTP status code, thrown from routes (e.g. 404 when a row does not exist). */
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export const notFound = (what: string) => new HttpError(404, `${what} not found`);
+
+/** Reads and validates an :id from the URL. */
+export const idParam = (value: unknown) => {
+  const parsed = z.coerce.number().int().positive().safeParse(value);
+  if (!parsed.success) throw new HttpError(400, `Invalid ID: "${value}" (must be a positive whole number)`);
+  return parsed.data;
+};
+
+// Postgres error codes we translate into clear HTTP responses.
+const PG_ERRORS: Record<string, { status: number; message: string }> = {
+  "23505": { status: 409, message: "A record with this unique value already exists" },
+  "23503": { status: 409, message: "This record is used elsewhere and cannot be deleted" },
+  "23514": { status: 400, message: "The value breaks a CHECK constraint" },
+  "23502": { status: 400, message: "A required field is missing" },
+  "22P02": { status: 400, message: "Invalid format for a field" },
+};
+
+export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err instanceof HttpError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      error: "Invalid data",
+      details: err.issues.map((i) => ({ field: i.path.join("."), message: i.message })),
+    });
+    return;
+  }
+  // Errors raised by our PL/pgSQL functions (RAISE EXCEPTION) have the code P0001.
+  if (err?.code === "P0001") {
+    const status = /does not exist/.test(err.message) ? 404 : 400;
+    res.status(status).json({ error: err.message });
+    return;
+  }
+  // Foreign key: on INSERT/UPDATE the referenced row is missing (400); on DELETE the row is still in use (409).
+  if (err?.code === "23503" && /is not present/.test(err.detail ?? "")) {
+    res.status(400).json({ error: "Referenced record does not exist", detail: err.detail });
+    return;
+  }
+  const known = err?.code && PG_ERRORS[err.code];
+  if (known) {
+    res.status(known.status).json({ error: known.message, detail: err.detail ?? err.constraint });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ error: "Internal server error" });
+};
+
+export const notFoundRoute: RequestHandler = (req, res) => {
+  res.status(404).json({ error: `Route ${req.method} ${req.path} does not exist` });
+};

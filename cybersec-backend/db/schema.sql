@@ -1,0 +1,234 @@
+-- CyberSecurity APP - full database schema (PostgreSQL / Supabase)
+-- Order matters: tables -> indexes -> functions -> views.
+-- To use it: Supabase -> SQL Editor -> paste this file -> Run. Then run seed.sql for test data.
+
+-- ============ TABLES ============
+-- Order matters: parent tables first, then the tables that reference them.
+
+CREATE TABLE clients (
+    id      INTEGER GENERATED ALWAYS AS IDENTITY,
+    name    VARCHAR(100) NOT NULL,
+    tax_id  VARCHAR(15),
+    phone   VARCHAR(20),
+    email   VARCHAR(100),
+    CONSTRAINT clients_pkey       PRIMARY KEY (id),
+    CONSTRAINT clients_tax_id_key UNIQUE (tax_id),
+    CONSTRAINT clients_email_key  UNIQUE (email)
+);
+
+CREATE TABLE analysts (
+    id              INTEGER GENERATED ALWAYS AS IDENTITY,
+    last_name       VARCHAR(50) NOT NULL,
+    first_name      VARCHAR(50) NOT NULL,
+    email           VARCHAR(100),
+    specialization  VARCHAR(50),
+    CONSTRAINT analysts_pkey      PRIMARY KEY (id),
+    CONSTRAINT analysts_email_key UNIQUE (email)
+);
+
+CREATE TABLE vulnerabilities (
+    id           INTEGER GENERATED ALWAYS AS IDENTITY,
+    cve_code     VARCHAR(20)  NOT NULL,
+    description  VARCHAR(200),
+    cvss_score   NUMERIC(3,1) NOT NULL,
+    CONSTRAINT vulnerabilities_pkey             PRIMARY KEY (id),
+    CONSTRAINT vulnerabilities_cve_code_key     UNIQUE (cve_code),
+    CONSTRAINT vulnerabilities_cvss_score_check CHECK (cvss_score BETWEEN 0 AND 10)
+);
+
+CREATE TABLE assets (
+    id                INTEGER GENERATED ALWAYS AS IDENTITY,
+    name              VARCHAR(100) NOT NULL,
+    type              VARCHAR(30),
+    ip_address        VARCHAR(45),
+    operating_system  VARCHAR(50),
+    client_id         INTEGER NOT NULL,
+    CONSTRAINT assets_pkey           PRIMARY KEY (id),
+    CONSTRAINT assets_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+);
+
+CREATE TABLE incidents (
+    id           INTEGER GENERATED ALWAYS AS IDENTITY,
+    occurred_at  TIMESTAMP NOT NULL DEFAULT now(),
+    type         VARCHAR(50),
+    description  TEXT,
+    severity     VARCHAR(10),
+    status       VARCHAR(12) NOT NULL DEFAULT 'open',
+    asset_id     INTEGER NOT NULL,
+    analyst_id   INTEGER,
+    CONSTRAINT incidents_pkey            PRIMARY KEY (id),
+    CONSTRAINT incidents_severity_check  CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+    CONSTRAINT incidents_status_check    CHECK (status IN ('open', 'in progress', 'resolved')),
+    CONSTRAINT incidents_asset_id_fkey   FOREIGN KEY (asset_id)   REFERENCES assets(id) ON DELETE CASCADE,
+    CONSTRAINT incidents_analyst_id_fkey FOREIGN KEY (analyst_id) REFERENCES analysts(id)
+);
+
+CREATE TABLE detected_vulnerabilities (
+    asset_id          INTEGER,
+    vulnerability_id  INTEGER,
+    detected_on       DATE NOT NULL DEFAULT CURRENT_DATE,
+    status            VARCHAR(15) NOT NULL DEFAULT 'open',
+    CONSTRAINT detected_vulnerabilities_pkey         PRIMARY KEY (asset_id, vulnerability_id),
+    CONSTRAINT detected_vulnerabilities_status_check CHECK (status IN ('open', 'remediated')),
+    CONSTRAINT detected_vulnerabilities_asset_id_fkey
+        FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE,
+    CONSTRAINT detected_vulnerabilities_vulnerability_id_fkey
+        FOREIGN KEY (vulnerability_id) REFERENCES vulnerabilities(id)
+);
+
+-- RLS: the public Supabase API (anon key) sees nothing; only the backend connects, directly.
+ALTER TABLE clients                  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analysts                 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vulnerabilities          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assets                   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE incidents                ENABLE ROW LEVEL SECURITY;
+ALTER TABLE detected_vulnerabilities ENABLE ROW LEVEL SECURITY;
+
+-- ============ INDEXES ============
+CREATE INDEX idx_assets_client          ON assets (client_id);
+CREATE INDEX idx_incidents_asset        ON incidents (asset_id);
+CREATE INDEX idx_incidents_analyst      ON incidents (analyst_id);
+CREATE INDEX idx_detected_vulnerability ON detected_vulnerabilities (vulnerability_id);
+CREATE INDEX idx_assets_ip              ON assets (ip_address);
+CREATE INDEX idx_clients_name_lower     ON clients (lower(name));
+CREATE INDEX idx_incidents_status       ON incidents (status);
+CREATE INDEX idx_incidents_occurred_at  ON incidents (occurred_at);
+
+-- ============ FUNCTIONS (the procedural part) ============
+
+-- Risk score = sum of the CVSS scores of the open (not yet remediated) vulnerabilities on the client's assets
+CREATE OR REPLACE FUNCTION public.client_risk_score(p_client_id INTEGER)
+RETURNS NUMERIC LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+    v_score NUMERIC := 0;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.clients WHERE id = p_client_id) THEN
+        RAISE EXCEPTION 'Client with id % does not exist', p_client_id;
+    END IF;
+
+    SELECT COALESCE(SUM(v.cvss_score), 0)
+      INTO v_score
+      FROM public.detected_vulnerabilities dv
+      JOIN public.assets a          ON a.id = dv.asset_id
+      JOIN public.vulnerabilities v ON v.id = dv.vulnerability_id
+     WHERE a.client_id = p_client_id
+       AND dv.status = 'open';
+
+    RETURN v_score;
+END;
+$$;
+
+-- F4: search clients by name (partial, case-insensitive) or by exact tax ID
+CREATE OR REPLACE FUNCTION public.search_clients(p_text TEXT)
+RETURNS SETOF public.clients LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT * FROM public.clients
+    WHERE lower(name) LIKE '%' || lower(p_text) || '%'
+       OR upper(tax_id) = upper(p_text)
+    ORDER BY name;
+$$;
+
+-- F4: search assets by the beginning of their IP address
+CREATE OR REPLACE FUNCTION public.search_assets_by_ip(p_ip TEXT)
+RETURNS TABLE (id INTEGER, name VARCHAR, type VARCHAR, ip_address VARCHAR,
+               operating_system VARCHAR, client_id INTEGER, client VARCHAR)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT a.id, a.name, a.type, a.ip_address, a.operating_system, a.client_id, c.name
+    FROM public.assets a
+    JOIN public.clients c ON c.id = a.client_id
+    WHERE a.ip_address LIKE p_ip || '%'
+    ORDER BY a.ip_address;
+$$;
+
+-- F6: change an incident's status
+CREATE OR REPLACE FUNCTION public.set_incident_status(p_incident_id INTEGER, p_status TEXT)
+RETURNS VOID LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    IF p_status NOT IN ('open', 'in progress', 'resolved') THEN
+        RAISE EXCEPTION 'Invalid status: %. Allowed values: open, in progress, resolved', p_status;
+    END IF;
+
+    UPDATE public.incidents SET status = p_status WHERE id = p_incident_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Incident with id % does not exist', p_incident_id;
+    END IF;
+END;
+$$;
+
+-- F6: mark a detected vulnerability as remediated
+CREATE OR REPLACE FUNCTION public.mark_remediated(p_asset_id INTEGER, p_vulnerability_id INTEGER)
+RETURNS VOID LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    UPDATE public.detected_vulnerabilities
+       SET status = 'remediated'
+     WHERE asset_id = p_asset_id AND vulnerability_id = p_vulnerability_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Vulnerability % was not detected on asset % (does not exist)',
+                        p_vulnerability_id, p_asset_id;
+    END IF;
+END;
+$$;
+
+-- ============ VIEWS ============
+
+-- F8: monthly report for the chart
+CREATE OR REPLACE VIEW public.v_monthly_report WITH (security_invoker = true) AS
+SELECT to_char(date_trunc('month', i.occurred_at), 'YYYY-MM')   AS month,
+       count(*)                                                AS total,
+       count(*) FILTER (WHERE i.severity = 'low')              AS low,
+       count(*) FILTER (WHERE i.severity = 'medium')           AS medium,
+       count(*) FILTER (WHERE i.severity = 'high')             AS high,
+       count(*) FILTER (WHERE i.severity = 'critical')         AS critical
+FROM public.incidents i
+GROUP BY date_trunc('month', i.occurred_at)
+ORDER BY month;
+
+-- F5: incidents that are not resolved yet
+CREATE OR REPLACE VIEW public.v_open_incidents WITH (security_invoker = true) AS
+SELECT i.id, i.occurred_at, i.type, i.description, i.severity, i.status,
+       a.id AS asset_id, a.name AS asset, a.ip_address,
+       c.id AS client_id, c.name AS client,
+       i.analyst_id, an.first_name || ' ' || an.last_name AS analyst
+FROM public.incidents i
+JOIN public.assets a        ON a.id = i.asset_id
+JOIN public.clients c       ON c.id = a.client_id
+LEFT JOIN public.analysts an ON an.id = i.analyst_id
+WHERE i.status <> 'resolved';
+
+-- F5: an analyst's open incidents (depends on the view above)
+CREATE OR REPLACE FUNCTION public.analyst_incidents(p_analyst_id INTEGER)
+RETURNS SETOF public.v_open_incidents LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT * FROM public.v_open_incidents
+    WHERE analyst_id = p_analyst_id
+    ORDER BY occurred_at DESC;
+$$;
+
+-- F7: a client's history (incidents + vulnerabilities)
+CREATE OR REPLACE VIEW public.v_client_history WITH (security_invoker = true) AS
+SELECT c.id AS client_id, c.name AS client, a.id AS asset_id, a.name AS asset,
+       'incident'::text AS event_type, i.occurred_at AS date,
+       i.type || ': ' || coalesce(i.description, '') AS details,
+       i.severity, i.status
+FROM public.incidents i
+JOIN public.assets a  ON a.id = i.asset_id
+JOIN public.clients c ON c.id = a.client_id
+UNION ALL
+SELECT c.id, c.name, a.id, a.name,
+       'vulnerability', dv.detected_on::timestamp,
+       v.cve_code || ': ' || coalesce(v.description, ''),
+       'CVSS ' || v.cvss_score, dv.status
+FROM public.detected_vulnerabilities dv
+JOIN public.assets a          ON a.id = dv.asset_id
+JOIN public.clients c         ON c.id = a.client_id
+JOIN public.vulnerabilities v ON v.id = dv.vulnerability_id;
+
+-- Risk summary per client
+CREATE OR REPLACE VIEW public.v_client_risk WITH (security_invoker = true) AS
+SELECT c.id, c.name, c.tax_id,
+       (SELECT count(*) FROM public.assets a WHERE a.client_id = c.id) AS asset_count,
+       (SELECT count(*) FROM public.detected_vulnerabilities dv
+          JOIN public.assets a ON a.id = dv.asset_id
+         WHERE a.client_id = c.id AND dv.status = 'open')            AS open_vulnerabilities,
+       public.client_risk_score(c.id)                                 AS risk_score
+FROM public.clients c;
