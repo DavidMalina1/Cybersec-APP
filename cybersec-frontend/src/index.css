@@ -137,6 +137,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #bfd3fb; border-c
 .sidebar { display: flex; flex-direction: column; }
 .user-box { margin-top: auto; padding: 16px 8px 0; border-top: 1px solid #1f2937; display: flex; flex-direction: column; gap: 8px; }
 .user-email { color: var(--sidebar-text); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-role { color: #9ca3af; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .05em; margin-top: -6px; }
 .user-logout { background: transparent; color: var(--sidebar-text); border-color: #374151; align-self: flex-start; }
 .user-logout:hover { background: #1f2937; color: #fff; }
 

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query } from "../db.js";
 import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
 import { idParam } from "../errors.js";
+import { adminOnly } from "../auth.js";
 import { clientSchema } from "../schemas.js";
 
 export const clients = Router();
@@ -41,16 +42,16 @@ clients.get("/:id/risk", async (req, res) => {
 });
 
 // F1: create, update, delete
-clients.post("/", async (req, res) => {
+clients.post("/", adminOnly, async (req, res) => {
   res.status(201).json(await insertRow("clients", defined(clientSchema.parse(req.body))));
 });
 
-clients.patch("/:id", async (req, res) => {
+clients.patch("/:id", adminOnly, async (req, res) => {
   const data = defined(clientSchema.partial().parse(req.body));
   res.json(await updateRow("clients", { id: idParam(req.params.id) }, data, "Client"));
 });
 
-clients.delete("/:id", async (req, res) => {
+clients.delete("/:id", adminOnly, async (req, res) => {
   await deleteRow("clients", { id: idParam(req.params.id) }, "Client");
   res.status(204).end();
 });

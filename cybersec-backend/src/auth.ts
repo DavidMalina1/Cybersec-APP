@@ -2,6 +2,7 @@ import "dotenv/config";
 import type { RequestHandler } from "express";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { HttpError } from "./errors.js";
+import { query } from "./db.js";
 
 // Authentication with Supabase Auth.
 // The frontend logs the user in through Supabase and sends the access token on every request:
@@ -17,10 +18,15 @@ const issuer = `${supabaseUrl}/auth/v1`;
 // jose downloads the keys once, caches them and refreshes them when Supabase rotates them.
 const jwks = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`));
 
+export type Role = "admin" | "analyst";
+
 export interface AuthUser {
   id: string;
   email?: string;
-  role?: string; // app role, from app_metadata.role (set by an admin, the user cannot change it)
+  /** From the user_roles table; null = logged in, but no access granted yet */
+  role: Role | null;
+  /** For analysts: their row in the analysts table */
+  analyst_id: number | null;
 }
 
 declare global {
@@ -37,7 +43,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match) throw new HttpError(401, "Not logged in");
 
-  let payload: JWTPayload & { email?: string; app_metadata?: { role?: string } };
+  let payload: JWTPayload & { email?: string };
   try {
     ({ payload } = await jwtVerify(match[1], jwks, { issuer, audience: "authenticated" }));
   } catch {
@@ -45,6 +51,24 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     throw new HttpError(401, "Session expired or invalid. Log in again.");
   }
 
-  req.user = { id: payload.sub!, email: payload.email, role: payload.app_metadata?.role };
+  // The role is read from the database on every request, so a change applies immediately.
+  const [row] = await query<{ role: Role; analyst_id: number | null }>(
+    "SELECT role, analyst_id FROM user_roles WHERE user_id = $1",
+    [payload.sub],
+  );
+  req.user = { id: payload.sub!, email: payload.email, role: row?.role ?? null, analyst_id: row?.analyst_id ?? null };
   next();
 };
+
+/** Lets the request through only if the user has one of the given roles (otherwise 403). */
+export const requireRole =
+  (...roles: Role[]): RequestHandler =>
+  (req, _res, next) => {
+    const role = req.user?.role;
+    if (!role) throw new HttpError(403, "Your account has no role yet. Ask an administrator for access.");
+    if (!roles.includes(role)) throw new HttpError(403, "Only an administrator can do this");
+    next();
+  };
+
+/** Shortcut for the routes that change the client base, the catalog and the team. */
+export const adminOnly = requireRole("admin");

@@ -5,6 +5,7 @@ import { IncidentsTable } from '../components/IncidentsTable'
 import { Empty, ErrorMessage, Field, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
 import { emptyToNull } from '../utils'
+import { usePermissions } from '../auth/AuthContext'
 
 // F5: an analyst picks their name and sees the open incidents assigned to them.
 
@@ -15,6 +16,7 @@ export function Analysts() {
   const incidents = useApi(() => (selected ? api.analysts.incidents(selected) : Promise.resolve(null)), [selected])
   const [adding, setAdding] = useState(false)
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   const analyst = analysts.data?.find((a) => a.id === selected)
 
@@ -25,7 +27,7 @@ export function Analysts() {
           <h1>Analysts</h1>
           <div className="subtitle">The team that investigates incidents</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add analyst</button>
+        {isAdmin && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add analyst</button>}
       </div>
 
       <section className="card">

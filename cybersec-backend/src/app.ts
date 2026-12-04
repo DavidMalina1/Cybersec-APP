@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { pool } from "./db.js";
-import { requireAuth } from "./auth.js";
+import { requireAuth, requireRole } from "./auth.js";
 import { errorHandler, notFoundRoute } from "./errors.js";
 import { clients } from "./routes/clients.js";
 import { assets } from "./routes/assets.js";
@@ -34,6 +34,10 @@ app.use("/api", requireAuth);
 app.get("/api/me", (req, res) => {
   res.json(req.user);
 });
+
+// Everything else needs a role: admin or analyst (see db/migrations/002_user_roles.sql).
+// Admin-only routes add adminOnly; incidents also check who the incident is assigned to.
+app.use("/api", requireRole("admin", "analyst"));
 
 app.use("/api/clients", clients);
 app.use("/api/assets", assets);

@@ -1,13 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { api } from '../api/client'
+import type { Me } from '../api/types'
 import { AuthContext } from './AuthContext'
 
-// Keeps track of who is logged in and makes it available to the whole app.
+// Keeps track of who is logged in and what role they have, for the whole app.
 // Supabase stores the session in localStorage and refreshes the token by itself.
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [me, setMe] = useState<Me | null | undefined>(undefined)
+  const userId = session?.user.id
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -16,9 +20,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe()
   }, [])
 
+  // Ask the backend for the role once per logged-in user (not on every token refresh)
+  useEffect(() => {
+    if (!userId) return
+    let ignore = false
+    api.me()
+      .then((m) => { if (!ignore) setMe(m) })
+      .catch(() => { if (!ignore) setMe(null) })
+    return () => { ignore = true; setMe(undefined) }
+  }, [userId])
+
   const signOut = async () => {
     await supabase.auth.signOut()
   }
 
-  return <AuthContext.Provider value={{ session, signOut }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ session, me, signOut }}>{children}</AuthContext.Provider>
 }

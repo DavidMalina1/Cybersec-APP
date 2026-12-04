@@ -5,6 +5,7 @@ import { useApi } from '../hooks/useApi'
 import { CvssBadge, ErrorMessage, Field, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
 import { emptyToNull } from '../utils'
+import { usePermissions } from '../auth/AuthContext'
 
 // The catalog of known vulnerabilities (CVEs). Scan results are picked from here.
 
@@ -13,6 +14,7 @@ export function Vulnerabilities() {
   const [adding, setAdding] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   async function remove(v: Vulnerability) {
     if (!confirm(`Delete ${v.cve_code} from the catalog?`)) return
@@ -34,7 +36,7 @@ export function Vulnerabilities() {
           <h1>CVE catalog</h1>
           <div className="subtitle">Known public vulnerabilities and their CVSS score (0–10)</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add CVE</button>
+        {isAdmin && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add CVE</button>}
       </div>
 
       <section className="card">
@@ -50,7 +52,7 @@ export function Vulnerabilities() {
                   </td>
                   <td>{v.description ?? '–'}</td>
                   <td><CvssBadge score={v.cvss_score} /></td>
-                  <td><div className="actions"><button className="btn btn-sm btn-danger" onClick={() => remove(v)}>Delete</button></div></td>
+                  <td><div className="actions">{isAdmin && <button className="btn btn-sm btn-danger" onClick={() => remove(v)}>Delete</button>}</div></td>
                 </tr>
               ))}
             </tbody>

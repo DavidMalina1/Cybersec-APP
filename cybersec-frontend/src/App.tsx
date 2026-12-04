@@ -9,15 +9,18 @@ import { Incidents } from './pages/Incidents'
 import { Analysts } from './pages/Analysts'
 import { Vulnerabilities } from './pages/Vulnerabilities'
 import { Login } from './pages/Login'
+import { NoAccess } from './pages/NoAccess'
 import { Loading } from './components/ui'
 import { useAuth } from './auth/AuthContext'
 
 // The application's routes: each address in the browser shows one page.
 // ":id" is a parameter, read inside the page with useParams().
 export function App() {
-  const { session } = useAuth()
+  const { session, me } = useAuth()
   if (session === undefined) return <Loading /> // still reading the saved session
   if (!session) return <Login /> // nobody logged in: every page shows the login form
+  if (me === undefined) return <Loading /> // asking the backend for the user's role
+  if (!me?.role) return <NoAccess failed={me === null} /> // logged in, but no role granted
 
   return (
     <Routes>

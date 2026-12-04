@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query } from "../db.js";
 import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
 import { idParam } from "../errors.js";
+import { adminOnly } from "../auth.js";
 import { assetSchema } from "../schemas.js";
 
 export const assets = Router();
@@ -46,16 +47,16 @@ assets.get("/:id/vulnerabilities", async (req, res) => {
   );
 });
 
-assets.post("/", async (req, res) => {
+assets.post("/", adminOnly, async (req, res) => {
   res.status(201).json(await insertRow("assets", defined(assetSchema.parse(req.body))));
 });
 
-assets.patch("/:id", async (req, res) => {
+assets.patch("/:id", adminOnly, async (req, res) => {
   const data = defined(assetSchema.partial().parse(req.body));
   res.json(await updateRow("assets", { id: idParam(req.params.id) }, data, "Asset"));
 });
 
-assets.delete("/:id", async (req, res) => {
+assets.delete("/:id", adminOnly, async (req, res) => {
   await deleteRow("assets", { id: idParam(req.params.id) }, "Asset");
   res.status(204).end();
 });
