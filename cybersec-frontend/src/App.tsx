@@ -11,6 +11,7 @@ import { Vulnerabilities } from './pages/Vulnerabilities'
 import { Login } from './pages/Login'
 import { NoAccess } from './pages/NoAccess'
 import { Activity } from './pages/Activity'
+import { Users } from './pages/Users'
 import { Loading } from './components/ui'
 import { useAuth } from './auth/AuthContext'
 
@@ -35,6 +36,7 @@ export function App() {
         <Route path="/analysts" element={<Analysts />} />
         <Route path="/vulnerabilities" element={<Vulnerabilities />} />
         <Route path="/activity" element={<Activity />} />
+        <Route path="/users" element={<Users />} />
         <Route path="*" element={<h1>Page not found</h1>} />
       </Route>
     </Routes>

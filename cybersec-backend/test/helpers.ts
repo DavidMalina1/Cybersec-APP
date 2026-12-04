@@ -60,13 +60,14 @@ export async function token(
 export function as(who: Who) {
   // The token is created first and the body attached before the request is returned:
   // a supertest request is sent as soon as it is awaited.
-  const send = async (method: "get" | "post" | "patch" | "delete", url: string, body?: object) => {
+  const send = async (method: "get" | "post" | "put" | "patch" | "delete", url: string, body?: object) => {
     const req = request(app)[method](url).set("Authorization", `Bearer ${await token(who)}`);
     return body === undefined ? req : req.send(body);
   };
   return {
     get: (url: string) => send("get", url),
     post: (url: string, body?: object) => send("post", url, body),
+    put: (url: string, body?: object) => send("put", url, body),
     patch: (url: string, body?: object) => send("patch", url, body),
     delete: (url: string) => send("delete", url),
   };

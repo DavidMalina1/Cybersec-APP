@@ -130,3 +130,28 @@ export interface AuditEntry extends IncidentEvent {
   incident_type: string | null
   client: string | null             // null once the incident is deleted
 }
+
+/** A Supabase login and its role (GET /api/users, admins only) */
+export interface UserAccount {
+  id: string
+  email: string | null
+  created_at: string | null
+  last_sign_in_at: string | null    // null = never logged in
+  role: Role | null                 // null = no access
+  analyst_id: number | null
+  analyst: string | null            // the linked analyst's name
+}
+
+/** One entry of the access log (GET /api/users/events) */
+export interface RoleEvent {
+  id: number
+  changed_at: string
+  changed_by_email: string | null   // null = changed outside the app (SQL Editor)
+  user_id: string
+  user_email: string | null
+  action: 'granted' | 'changed' | 'revoked'
+  old_role: Role | null
+  new_role: Role | null
+  old_analyst_id: number | null
+  new_analyst_id: number | null
+}
