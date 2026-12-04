@@ -1,0 +1,6 @@
+{
+  // Type-checks the tests too (the build itself only compiles src/). Used by: npm run typecheck
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "noEmit": true },
+  "include": ["src", "test", "vitest.config.ts"]
+}
