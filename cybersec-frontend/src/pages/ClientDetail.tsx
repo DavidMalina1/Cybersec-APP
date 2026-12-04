@@ -22,12 +22,18 @@ export function ClientDetail() {
   const history = useApi(() => api.clients.history(id), [id])
 
   const [dialog, setDialog] = useState<'client' | 'asset' | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   async function remove() {
     if (!client.data || !confirm(`Delete the client "${client.data.name}" and everything that belongs to it?`)) return
-    await api.clients.remove(id)
-    toast('Client deleted')
-    navigate('/clients') // back to the list
+    setError(null)
+    try {
+      await api.clients.remove(id)
+      toast('Client deleted')
+      navigate('/clients') // back to the list
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
   if (client.loading) return <Loading />
@@ -49,6 +55,7 @@ export function ClientDetail() {
           <button className="btn btn-danger" onClick={remove}>Delete</button>
         </div>
       </div>
+      <ErrorMessage message={error} />
 
       <div className="stats">
         <div className="stat">

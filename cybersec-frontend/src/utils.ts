@@ -21,6 +21,16 @@ export function formatMonth(value: string): string {
   return `${MONTHS[Number(month) - 1]} ${year}`
 }
 
+/**
+ * Today's date in the browser's time zone, as <input type="date"> needs it: "2026-11-24".
+ * (toISOString() alone gives the UTC date, which is still "yesterday" just after midnight in Romania.)
+ */
+export function localToday(): string {
+  const d = new Date()
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+  return d.toISOString().slice(0, 10)
+}
+
 /** Turns empty form fields into null, so the backend stores them as "no value". */
 export function emptyToNull<T extends Record<string, unknown>>(obj: T): T {
   return Object.fromEntries(
