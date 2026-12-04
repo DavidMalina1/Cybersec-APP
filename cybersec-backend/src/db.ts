@@ -1,6 +1,7 @@
 import pg from "pg";
 import "dotenv/config";
 import { readFileSync } from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath } from "node:url";
 
 const { Pool, types } = pg;
@@ -53,11 +54,40 @@ export const pool = new Pool({
   max: 10,
 });
 
+/**
+ * Who is making the current request, for the audit log. Set by auth.ts on write requests;
+ * AsyncLocalStorage carries it through every await of that request without passing it around.
+ */
+export const actingUser = new AsyncLocalStorage<{ id: string; email?: string }>();
+
 /** Runs a parameterized query and returns the rows. */
 export async function query<T extends pg.QueryResultRow = any>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  const result = await pool.query<T>(text, params);
-  return result.rows;
+  const user = actingUser.getStore();
+  if (!user) {
+    const result = await pool.query<T>(text, params);
+    return result.rows;
+  }
+
+  // A write request: run the statement in a transaction that first records who is calling.
+  // set_config(..., true) lasts only for this transaction, so it can never leak to another request
+  // that later reuses the same connection. The audit trigger reads these values.
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.user_id', $1, true), set_config('app.user_email', $2, true)", [
+      user.id,
+      user.email ?? "",
+    ]);
+    const result = await client.query<T>(text, params);
+    await client.query("COMMIT");
+    return result.rows;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }

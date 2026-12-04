@@ -21,6 +21,7 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
 - **Client history**: every incident and vulnerability on a client's assets, in one timeline
 - **Search**: clients by name or tax ID, assets by the start of their IP address
 - **"My incidents"**: the open incidents assigned to each analyst
+- **Audit log**: the full history of every incident (who changed what, and when), plus an admin **Activity** page
 
 ## Security
 
@@ -34,6 +35,7 @@ As a security product, the app protects its own data:
 | Database | Row Level Security on every table, so the public Supabase API sees nothing; only the backend reads data |
 | Connection | TLS to Postgres with the server certificate verified against Supabase's root CA |
 | Browser | CORS restricted to the frontend's address |
+| Audit | Every incident change logged by a database trigger with the user who made it; the log is append-only |
 | Input | Zod validation mirroring the database constraints; all SQL parameterized |
 
 ## Tech stack
@@ -65,12 +67,15 @@ and Row Level Security blocks it from every table.
 
 ```
 clients ──< assets ──< incidents >── analysts ──── user_roles ──── auth.users
+                          ┆
+                          └┄┄ incident_events (audit log, written by a trigger)
                │
                └──< detected_vulnerabilities >── vulnerabilities (CVE catalog)
 ```
 
 - **Procedural part (PL/pgSQL):** `client_risk_score`, `set_incident_status`, `mark_remediated`,
   `search_clients`, `search_assets_by_ip`, `analyst_incidents`, `set_user_role`
+- **Triggers:** `trg_incidents_audit` (writes the audit log), `trg_incident_events_append_only` (protects it)
 - **Views:** `v_monthly_report`, `v_open_incidents`, `v_client_history`, `v_client_risk`
 
 ## Getting started
@@ -134,8 +139,8 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-52 automated API tests cover login (expired, forged and wrong-audience tokens), roles, validation and
-error codes, search, the risk score and the reports. They start their own throwaway PostgreSQL, so they
+68 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+validation and error codes, search, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
 ```bash

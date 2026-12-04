@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { INCIDENT_STATUSES, type Incident, type IncidentStatus } from '../api/types'
 import { formatDate } from '../utils'
-import { Empty, ErrorMessage, SeverityBadge } from './ui'
+import { Empty, ErrorMessage, Modal, SeverityBadge } from './ui'
+import { IncidentHistory } from './IncidentHistory'
 import { useToast } from './Toast'
 import { usePermissions } from '../auth/AuthContext'
 
@@ -21,6 +22,7 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
   const { canEditIncident } = usePermissions()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState<number | null>(null) // id of the incident being saved
+  const [historyOf, setHistoryOf] = useState<Incident | null>(null) // the incident whose history is open
 
   async function changeStatus(i: Incident, status: IncidentStatus) {
     setSaving(i.id)
@@ -46,7 +48,7 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
           <thead>
             <tr>
               <th>#</th><th>Date</th><th>Client / asset</th><th>Type</th><th>Description</th>
-              <th>Severity</th>{!hideAnalyst && <th>Analyst</th>}<th>Status</th>
+              <th>Severity</th>{!hideAnalyst && <th>Analyst</th>}<th>Status</th><th />
             </tr>
           </thead>
           <tbody>
@@ -72,11 +74,19 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
                     {INCIDENT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </td>
+                <td>
+                  <button className="btn btn-sm" onClick={() => setHistoryOf(i)}>History</button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {historyOf && (
+        <Modal title={`Incident #${historyOf.id}: history`} onClose={() => setHistoryOf(null)}>
+          <IncidentHistory incidentId={historyOf.id} />
+        </Modal>
+      )}
     </>
   )
 }

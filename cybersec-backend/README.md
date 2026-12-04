@@ -51,6 +51,7 @@ test one).
 | `test/auth.test.ts` | missing / expired / forged / wrong-audience / wrong-issuer tokens, `/api/me`, users without a role, CORS |
 | `test/roles.test.ts` | what admins and analysts may change, incl. "only incidents assigned to you" |
 | `test/api.test.ts` | validation and error codes, search, risk score, remediation, reports, client history |
+| `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
 
@@ -75,6 +76,7 @@ db/
   migrations/
     001_translate_to_english.sql   converts the old Romanian database in place
     002_user_roles.sql             roles: admin / analyst (user_roles + set_user_role)
+    003_incident_audit_log.sql     audit log: incident_events + triggers
 ```
 
 ## Authentication
@@ -137,6 +139,8 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | POST | `/api/incidents` | report an incident | 2 |
 | PATCH | `/api/incidents/:id/status` | change status (`{"status":"resolved"}`) | 6 |
 | PATCH / DELETE | `/api/incidents/:id` | update / delete | – |
+| GET | `/api/incidents/:id/history` | the incident's audit log (kept after it is deleted) | audit |
+| GET | `/api/audit?limit=100&user=email` | latest changes to all incidents (admin only) | audit |
 | GET | `/api/detections?asset_id=7&status=open` | detected vulnerabilities | 3 |
 | POST | `/api/detections` | record a scan result | 3 |
 | PATCH | `/api/detections/:assetId/:vulnerabilityId/remediate` | mark as remediated | 6 |
@@ -167,6 +171,19 @@ curl -X POST http://localhost:3000/api/incidents \
 | 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |
 
 Every error has the shape `{"error": "message", "details": [...]}`.
+
+## Audit log
+
+Every change to an incident is written to `incident_events` by a database trigger
+(`trg_incidents_audit`): **who** (user id and email), **when**, and **what**. For an edit, only the changed
+fields are stored, as `{"field": {"old": …, "new": …}}`; a created or deleted incident keeps the whole row.
+
+- On write requests the backend runs each statement in a transaction that first calls
+  `set_config('app.user_id', …, true)`, so the trigger knows who is calling. The setting lasts only for that
+  transaction and never carries over to another request.
+- Changes made outside the API (SQL Editor, `seed.sql`) are logged too, with no user.
+- The log is **append-only**: a trigger refuses `UPDATE` and `DELETE` on it. Entries are kept after the
+  incident is deleted, including when it is removed through its asset or client.
 
 ## Security
 

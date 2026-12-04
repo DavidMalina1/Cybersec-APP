@@ -55,6 +55,19 @@ incidents.get("/:id", async (req, res) => {
   res.json(row);
 });
 
+// Audit log: everything that happened to the incident, oldest first (kept even after it is deleted)
+incidents.get("/:id/history", async (req, res) => {
+  res.json(
+    await query(
+      `SELECT id, changed_at, changed_by_email, action, old_status, new_status, changes
+         FROM incident_events
+        WHERE incident_id = $1
+        ORDER BY changed_at, id`,
+      [idParam(req.params.id)],
+    ),
+  );
+});
+
 // F2: report an incident
 incidents.post("/", async (req, res) => {
   res.status(201).json(await insertRow("incidents", defined(incidentSchema.parse(req.body))));

@@ -109,3 +109,24 @@ export interface Me {
   role: Role | null          // null = logged in, but no access granted yet
   analyst_id: number | null  // for analysts: their row in the analysts table
 }
+
+export type AuditAction = 'created' | 'updated' | 'status_changed' | 'deleted'
+
+/** One entry of an incident's audit log */
+export interface IncidentEvent {
+  id: number
+  changed_at: string                // ISO date-time (UTC)
+  changed_by_email: string | null   // null = changed outside the app (e.g. SQL Editor, sample data)
+  action: AuditAction
+  old_status: IncidentStatus | null
+  new_status: IncidentStatus | null
+  /** created/deleted: the whole incident; updated: { field: { old, new } } */
+  changes: Record<string, unknown>
+}
+
+/** An entry of the activity feed (GET /api/audit) */
+export interface AuditEntry extends IncidentEvent {
+  incident_id: number
+  incident_type: string | null
+  client: string | null             // null once the incident is deleted
+}
