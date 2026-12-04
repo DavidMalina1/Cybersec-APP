@@ -34,9 +34,10 @@ As a security product, the app protects its own data:
 | Roles | **admin** manages everything; **analyst** reads everything, reports incidents and changes only the incidents assigned to them. Enforced in the API; the UI hides what the role cannot do |
 | Database | Row Level Security on every table, so the public Supabase API sees nothing; only the backend reads data |
 | Connection | TLS to Postgres with the server certificate verified against Supabase's root CA |
-| Browser | CORS restricted to the frontend's address |
+| Browser | CORS restricted to the frontend's address; security headers (helmet) |
+| Abuse | Rate limits: requests per IP, and changes per logged-in user; request bodies capped at 100 kB |
 | Audit | Every incident change logged by a database trigger with the user who made it; the log is append-only |
-| Input | Zod validation mirroring the database constraints; all SQL parameterized |
+| Input | Zod validation mirroring the database constraints; all SQL parameterized; search input escaped for `LIKE` |
 
 ## Tech stack
 
@@ -139,8 +140,8 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-68 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
-validation and error codes, search, the risk score and the reports. They start their own throwaway PostgreSQL, so they
+79 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+rate limits and security headers, validation and error codes, search, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
 ```bash

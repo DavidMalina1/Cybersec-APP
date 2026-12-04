@@ -51,6 +51,7 @@ test one).
 | `test/auth.test.ts` | missing / expired / forged / wrong-audience / wrong-issuer tokens, `/api/me`, users without a role, CORS |
 | `test/roles.test.ts` | what admins and analysts may change, incl. "only incidents assigned to you" |
 | `test/api.test.ts` | validation and error codes, search, risk score, remediation, reports, client history |
+| `test/hardening.test.ts` | security headers, invalid / oversized bodies, rate limits, literal search, function error codes |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -77,6 +78,7 @@ db/
     001_translate_to_english.sql   converts the old Romanian database in place
     002_user_roles.sql             roles: admin / analyst (user_roles + set_user_role)
     003_incident_audit_log.sql     audit log: incident_events + triggers
+    004_harden_functions.sql       literal search (escape_like), error codes for "not found"
 ```
 
 ## Authentication
@@ -93,6 +95,16 @@ A missing, expired or forged token gets `401`. `GET /api/me` returns the logged-
 Accounts are created by an administrator in Supabase → *Authentication → Users*.
 
 CORS only allows the address(es) in `FRONTEND_URL`.
+
+### Hardening
+
+- **Security headers** with `helmet` (no `X-Powered-By`, `nosniff`, CSP, HSTS…).
+- **Rate limits** (`src/rateLimit.ts`): `RATE_LIMIT_PER_MINUTE` requests per IP (default 300) and
+  `RATE_LIMIT_WRITES_PER_MINUTE` changes per logged-in user (default 60). Behind a reverse proxy set
+  `TRUST_PROXY` so the real client IP is used. Counts are kept in memory (one server).
+- **Request bodies** are limited to 100 kB (413); invalid JSON is a clean 400.
+- **Search** escapes `%` and `_` (`escape_like`), so they are matched literally.
+- **Database function errors** carry codes: `no_data_found` (P0002) becomes 404, other rules (P0001) 400.
 
 ### Roles
 
@@ -165,6 +177,8 @@ curl -X POST http://localhost:3000/api/incidents \
 | Code | When |
 |---|---|
 | 401 | not logged in, or the session expired |
+| 413 | request body over 100 kB |
+| 429 | rate limit reached (see the `RateLimit` response header) |
 | 403 | logged in, but the role does not allow it
 | 400 | invalid data (missing field, unknown severity, CVSS > 10, ID that is not a number, referenced record missing) |
 | 404 | the resource does not exist |

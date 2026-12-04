@@ -103,7 +103,7 @@ DECLARE
     v_score NUMERIC := 0;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.clients WHERE id = p_client_id) THEN
-        RAISE EXCEPTION 'Client with id % does not exist', p_client_id;
+        RAISE EXCEPTION 'Client with id % does not exist', p_client_id USING ERRCODE = 'no_data_found';
     END IF;
 
     SELECT COALESCE(SUM(v.cvss_score), 0)
@@ -118,11 +118,17 @@ BEGIN
 END;
 $$;
 
+-- Makes text safe inside LIKE: the user's % and _ are matched literally, not as wildcards
+CREATE OR REPLACE FUNCTION public.escape_like(p_text TEXT)
+RETURNS TEXT LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+    SELECT replace(replace(replace(p_text, '\', '\\'), '%', '\%'), '_', '\_');
+$$;
+
 -- F4: search clients by name (partial, case-insensitive) or by exact tax ID
 CREATE OR REPLACE FUNCTION public.search_clients(p_text TEXT)
 RETURNS SETOF public.clients LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT * FROM public.clients
-    WHERE lower(name) LIKE '%' || lower(p_text) || '%'
+    WHERE lower(name) LIKE '%' || public.escape_like(lower(p_text)) || '%' ESCAPE '\'
        OR upper(tax_id) = upper(p_text)
     ORDER BY name;
 $$;
@@ -135,7 +141,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT a.id, a.name, a.type, a.ip_address, a.operating_system, a.client_id, c.name
     FROM public.assets a
     JOIN public.clients c ON c.id = a.client_id
-    WHERE a.ip_address LIKE p_ip || '%'
+    WHERE a.ip_address LIKE public.escape_like(p_ip) || '%' ESCAPE '\'
     ORDER BY a.ip_address;
 $$;
 
@@ -150,7 +156,7 @@ BEGIN
     UPDATE public.incidents SET status = p_status WHERE id = p_incident_id;
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Incident with id % does not exist', p_incident_id;
+        RAISE EXCEPTION 'Incident with id % does not exist', p_incident_id USING ERRCODE = 'no_data_found';
     END IF;
 END;
 $$;
@@ -165,7 +171,7 @@ BEGIN
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Vulnerability % was not detected on asset % (does not exist)',
-                        p_vulnerability_id, p_asset_id;
+                        p_vulnerability_id, p_asset_id USING ERRCODE = 'no_data_found';
     END IF;
 END;
 $$;
@@ -261,7 +267,8 @@ DECLARE
 BEGIN
     SELECT id INTO v_user_id FROM auth.users WHERE lower(email) = lower(p_email);
     IF v_user_id IS NULL THEN
-        RAISE EXCEPTION 'No login with the email % exists (create it in Authentication -> Users)', p_email;
+        RAISE EXCEPTION 'No login with the email % exists (create it in Authentication -> Users)', p_email
+            USING ERRCODE = 'no_data_found';
     END IF;
 
     INSERT INTO public.user_roles (user_id, role, analyst_id)
