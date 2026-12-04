@@ -1,5 +1,7 @@
 import pg from "pg";
 import "dotenv/config";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const { Pool, types } = pg;
 
@@ -18,10 +20,36 @@ if (!connectionString) {
 
 const isLocal = /localhost|127\.0\.0\.1/.test(connectionString);
 
+// SSL parameters in the URL would replace the settings below (pg reads the URL last), so we refuse them.
+if (/[?&](sslmode|sslrootcert|ssl)=/i.test(connectionString)) {
+  throw new Error("Remove sslmode/sslrootcert/ssl from DATABASE_URL: SSL is configured in db.ts.");
+}
+
+/**
+ * Supabase requires an encrypted (SSL) connection, and we also check WHO we are talking to:
+ * the server's certificate must be signed by Supabase's root CA and match the host name.
+ * Without that check, anyone between us and Supabase could pose as the database and read the password.
+ * The CA file comes from Supabase -> Project Settings -> Database -> SSL Configuration -> Download certificate.
+ */
+function sslConfig() {
+  if (isLocal) return false; // a local database has no SSL
+  const caPath =
+    process.env.DATABASE_CA_CERT ?? fileURLToPath(new URL("../certs/supabase-ca.crt", import.meta.url));
+  let ca: string;
+  try {
+    ca = readFileSync(caPath, "utf8");
+  } catch {
+    throw new Error(
+      `Supabase CA certificate not found at ${caPath}. Download it from Supabase -> Project Settings -> ` +
+        "Database -> SSL Configuration, or set DATABASE_CA_CERT to its path.",
+    );
+  }
+  return { ca, rejectUnauthorized: true };
+}
+
 export const pool = new Pool({
   connectionString,
-  // Supabase requires an encrypted (SSL) connection; a local database does not.
-  ssl: isLocal ? false : { rejectUnauthorized: false },
+  ssl: sslConfig(),
   max: 10,
 });
 

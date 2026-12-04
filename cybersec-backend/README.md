@@ -16,11 +16,13 @@ You need **Node.js 20+** ([nodejs.org](https://nodejs.org)).
    Put it in `DATABASE_URL` in `.env` and replace `[YOUR-PASSWORD]` with the database password
    (reset it in *Project Settings → Database* if you forgot it).
    Also set `SUPABASE_URL` (*Project Settings → API → Project URL*) and `FRONTEND_URL`.
-4. Start the server in development mode (it restarts on every change):
+4. In Supabase, open *Project Settings → Database → SSL Configuration* → **Download certificate**
+   and save it as `certs/supabase-ca.crt`. The backend uses it to check that it is really talking to Supabase.
+5. Start the server in development mode (it restarts on every change):
    ```bash
    npm run dev
    ```
-5. Open <http://localhost:3000/api/health> in the browser. You should see `{"status":"ok","database":"connected"}`.
+6. Open <http://localhost:3000/api/health> in the browser. You should see `{"status":"ok","database":"connected"}`.
 
 For production: `npm run build`, then `npm start`.
 
@@ -38,6 +40,8 @@ src/
   schemas.ts         validation of incoming data (Zod)
   errors.ts          turns errors into HTTP responses
   routes/            one file per resource
+certs/
+  supabase-ca.crt    Supabase's root CA (public, safe to commit)
 db/
   schema.sql         tables, indexes, functions, views (for a fresh install)
   seed.sql           test data (empties the tables first!)
@@ -115,5 +119,8 @@ Every error has the shape `{"error": "message", "details": [...]}`.
 ## Security
 
 Every table has Row Level Security enabled with no policies, so the public Supabase API (`anon` key) sees nothing.
+The database connection is encrypted and the server's certificate is verified against
+`certs/supabase-ca.crt` (host name included), so nobody in between can pose as the database.
+
 Only this backend reads the data, through the direct connection in `.env`, which stays on the server,
 and only for requests carrying a valid login token.
