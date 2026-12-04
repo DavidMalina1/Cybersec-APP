@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import { INCIDENT_STATUSES, SEVERITIES, type Analyst, type Asset } from '../api/types'
 import { useApi } from '../hooks/useApi'
+import { ExportButton } from '../components/ExportButton'
+import { INCIDENT_COLUMNS } from '../lib/exports'
 import { IncidentsTable } from '../components/IncidentsTable'
 import { ErrorMessage, Field, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
@@ -52,6 +54,7 @@ export function Incidents() {
             {clients.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {incidents.data && <span className="muted">{incidents.data.length} incidents</span>}
+          <span style={{ marginLeft: 'auto' }}><ExportButton name="incidents" rows={incidents.data} columns={INCIDENT_COLUMNS} /></span>
         </div>
         <ErrorMessage message={incidents.error} />
         {incidents.loading && !incidents.data ? <Loading /> : incidents.data && (

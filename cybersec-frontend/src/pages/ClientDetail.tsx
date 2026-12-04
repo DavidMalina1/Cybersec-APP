@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
@@ -7,16 +8,20 @@ import { ClientForm } from '../components/ClientForm'
 import { CvssBadge, Empty, ErrorMessage, Loading, Modal, SeverityBadge, StatusBadge } from '../components/ui'
 import { useToast } from '../components/Toast'
 import type { Severity } from '../api/types'
-import { formatDate } from '../utils'
-import { usePermissions } from '../auth/AuthContext'
+import { formatDate, formatInstant } from '../utils'
+import { useAuth, usePermissions } from '../auth/AuthContext'
+import { ExportButton } from '../components/ExportButton'
+import { ASSET_COLUMNS, HISTORY_COLUMNS } from '../lib/exports'
 
 // A client's page: their details, risk score, assets and history (F7).
+// "Print / Save as PDF" prints it as a client security report (the print styles are in index.css).
 
 export function ClientDetail() {
   const id = Number(useParams().id) // ":id" from the address, e.g. /clients/3 → 3
   const navigate = useNavigate()
   const toast = useToast()
   const { isAdmin } = usePermissions()
+  const { me } = useAuth()
 
   const client = useApi(() => api.clients.get(id), [id])
   const risk = useApi(() => api.clients.risk(id), [id])
@@ -25,6 +30,14 @@ export function ClientDetail() {
 
   const [dialog, setDialog] = useState<'client' | 'asset' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // When the page is printed (button or Ctrl+P), the report heading shows that moment.
+  // flushSync draws it before the browser takes the print snapshot.
+  const [printedAt, setPrintedAt] = useState<string | null>(null)
+  useEffect(() => {
+    const stamp = () => flushSync(() => setPrintedAt(new Date().toISOString()))
+    window.addEventListener('beforeprint', stamp)
+    return () => window.removeEventListener('beforeprint', stamp)
+  }, [])
 
   async function remove() {
     if (!client.data || !confirm(`Delete the client "${client.data.name}" and everything that belongs to it?`)) return
@@ -44,20 +57,22 @@ export function ClientDetail() {
 
   return (
     <>
+      <div className="print-only report-heading">
+        Client security report · {printedAt ? formatInstant(printedAt) : ''} · prepared by {me?.email ?? 'CyberSecurity APP'}
+      </div>
       <div className="page-header">
         <div>
-          <div className="muted"><Link to="/clients">← Clients</Link></div>
+          <div className="muted no-print"><Link to="/clients">← Clients</Link></div>
           <h1>{c.name}</h1>
           <div className="subtitle">
             Tax ID <span className="mono">{c.tax_id ?? '–'}</span> · {c.phone ?? 'no phone'} · {c.email ?? 'no email'}
           </div>
         </div>
-        {isAdmin && (
-          <div className="actions">
-            <button className="btn" onClick={() => setDialog('client')}>Edit</button>
-            <button className="btn btn-danger" onClick={remove}>Delete</button>
-          </div>
-        )}
+        <div className="actions no-print">
+          <button className="btn" onClick={() => window.print()}>Print / Save as PDF</button>
+          {isAdmin && <button className="btn" onClick={() => setDialog('client')}>Edit</button>}
+          {isAdmin && <button className="btn btn-danger" onClick={remove}>Delete</button>}
+        </div>
       </div>
       <ErrorMessage message={error} />
 
@@ -80,7 +95,10 @@ export function ClientDetail() {
       <section className="card">
         <div className="page-header" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>IT assets</h2>
-          {isAdmin && <button className="btn btn-primary btn-sm" onClick={() => setDialog('asset')}>+ Add asset</button>}
+          <div className="actions no-print">
+            <ExportButton small name={`assets ${c.name}`} rows={assets.data} columns={ASSET_COLUMNS} />
+            {isAdmin && <button className="btn btn-primary btn-sm" onClick={() => setDialog('asset')}>+ Add asset</button>}
+          </div>
         </div>
         <ErrorMessage message={assets.error} />
         {assets.loading ? <Loading /> : !assets.data?.length ? <Empty>This client has no assets yet.</Empty> : (
@@ -101,7 +119,10 @@ export function ClientDetail() {
       </section>
 
       <section className="card">
-        <h2>Incident and vulnerability history</h2>
+        <div className="card-title">
+          <h2>Incident and vulnerability history</h2>
+          <ExportButton small name={`history ${c.name}`} rows={history.data} columns={HISTORY_COLUMNS} />
+        </div>
         <ErrorMessage message={history.error} />
         {history.loading ? <Loading /> : !history.data?.length ? <Empty>No events.</Empty> : (
           <div className="table-wrap">
