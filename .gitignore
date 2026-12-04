@@ -6,3 +6,6 @@ dist/
 *.slnx
 .postman/
 postman/
+
+# Claude desktop app settings (local only)
+.claude/
