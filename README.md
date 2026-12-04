@@ -1,5 +1,7 @@
 # CyberSecurity APP
 
+[![CI](https://github.com/DavidMalina1/Cybersec-APP/actions/workflows/ci.yml/badge.svg)](https://github.com/DavidMalina1/Cybersec-APP/actions/workflows/ci.yml)
+
 A full-stack web application for a company that monitors the cybersecurity of its client businesses.
 It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on them by scans, and the
 **security incidents** that hit them, and ranks clients by how exposed they are.
@@ -41,6 +43,7 @@ As a security product, the app protects its own data:
 | **Frontend** | React 19, TypeScript, Vite, React Router, Recharts, Supabase JS (login only) |
 | **Backend** | Node.js, Express 5, TypeScript, Zod, node-postgres, jose (JWT verification) |
 | **Database** | PostgreSQL 17 on Supabase: constraints, indexes, PL/pgSQL functions, views, RLS |
+| **Testing** | Vitest + Supertest against a throwaway PostgreSQL 17; GitHub Actions CI |
 
 ## Architecture
 
@@ -129,13 +132,28 @@ SELECT set_user_role('maria.ionescu@cybersec.ro', 'analyst', 2);
 
 A login without a role can sign in but sees a "No access yet" page.
 
+## Tests
+
+52 automated API tests cover login (expired, forged and wrong-audience tokens), roles, validation and
+error codes, search, the risk score and the reports. They start their own throwaway PostgreSQL, so they
+never touch the real database:
+
+```bash
+cd cybersec-backend
+npm test
+```
+
+GitHub Actions runs them, plus type-checking, linting and both builds, on every push.
+
 ## Project structure
 
 ```
 cybersec-backend/     Express API: routes, validation, auth, database access
   db/                 schema.sql, seed.sql, migrations/
+  test/               API tests (Vitest + Supertest)
   certs/              Supabase root CA (public)
 cybersec-frontend/    React app: pages, components, API client, auth
+.github/workflows/    CI: type-check, lint, test, build
 ```
 
 More detail, including every API endpoint and error code:

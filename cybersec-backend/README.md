@@ -28,6 +28,32 @@ For production: `npm run build`, then `npm start`.
 
 > `.env` contains the database password. Never push it to GitHub (it is already in `.gitignore`).
 
+## Tests
+
+```bash
+npm test            # run the tests once
+npm run test:watch  # re-run on every change
+npm run typecheck   # type-check src/ and test/
+```
+
+The tests **never touch the Supabase database**. Before they start, `test/global-setup.ts`:
+
+1. starts a throwaway **PostgreSQL 17** (the `embedded-postgres` package; the first run downloads it),
+   loads `db/schema.sql` with a small stub for Supabase's `auth.users`, and deletes it all afterwards;
+2. starts a fake Supabase Auth that publishes a test public key, so tests sign real ES256 tokens and the
+   API checks them exactly as in production.
+
+Every test file resets the data to `db/seed.sql` (and refuses to run on any database except the local
+test one).
+
+| File | What it checks |
+|---|---|
+| `test/auth.test.ts` | missing / expired / forged / wrong-audience / wrong-issuer tokens, `/api/me`, users without a role, CORS |
+| `test/roles.test.ts` | what admins and analysts may change, incl. "only incidents assigned to you" |
+| `test/api.test.ts` | validation and error codes, search, risk score, remediation, reports, client history |
+
+The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
+
 ## Structure
 
 ```
@@ -42,6 +68,7 @@ src/
   routes/            one file per resource
 certs/
   supabase-ca.crt    Supabase's root CA (public, safe to commit)
+test/                tests (Vitest + Supertest) and their throwaway database
 db/
   schema.sql         tables, indexes, functions, views (for a fresh install)
   seed.sql           test data (empties the tables first!)
