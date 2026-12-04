@@ -23,6 +23,10 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
 - **Client history**: every incident and vulnerability on a client's assets, in one timeline
 - **Search**: clients by name or tax ID, assets by the start of their IP address or by a whole subnet
   (`192.168.1.0/24`)
+- **Deadlines (SLA)**: every incident must be resolved within a time set by its severity (critical 4 h,
+  high 24 h, medium 3 days, low 7 days); overdue ones are flagged everywhere
+- **My work**: an analyst's dashboard shows their own counts (open, overdue, due in 24 h, resolved in
+  30 days) and their incidents, the most urgent first; a **team workload** table shows everyone's
 - **"My incidents"**: the open incidents assigned to each analyst
 - **Audit log**: the full history of every incident (who changed what, and when), plus an admin **Activity** page
 - **Export**: every list and report to CSV (safe to open in Excel); a client's page prints as a security
@@ -83,6 +87,7 @@ clients ──< assets ──< incidents >── analysts ──── user_role
 - **Procedural part (PL/pgSQL):** `client_risk_score`, `set_incident_status`, `mark_remediated`,
   `search_clients`, `search_assets_by_ip`, `analyst_incidents`, `set_user_role`
 - **Triggers:** `trg_incidents_audit` (writes the audit log), `trg_incident_events_append_only` (protects it)
+- **Deadlines:** `incident_sla(severity)`, `incident_due_at(occurred_at, severity)`
 - **Views:** `v_monthly_report`, `v_open_incidents`, `v_client_history`, `v_client_risk`
 - **Types:** IP addresses are `INET` (validated, sorted numerically, subnet search with a GiST index);
   incident times are `TIMESTAMPTZ` (exact moments; reports group them by Romanian months)
@@ -150,9 +155,9 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-116 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+125 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
 rate limits and security headers, validation and error codes, search, pagination, time zones, user
-management, the NVD import (against a fake NVD), the risk score and the reports. They start their own throwaway PostgreSQL, so they
+management, the NVD import (against a fake NVD), deadlines and workload, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
 ```bash
@@ -160,7 +165,7 @@ cd cybersec-backend
 npm test
 ```
 
-The frontend has unit tests for the CSV export (`cd cybersec-frontend && npm test`).
+The frontend has unit tests for the CSV export and the deadline labels (`cd cybersec-frontend && npm test`).
 
 GitHub Actions runs both test suites, plus type-checking, linting and both builds, on every push.
 

@@ -5,12 +5,15 @@ import { insertRow, updateRow, deleteRow, defined, sendPage } from "../crud.js";
 import { HttpError, idParam, notFound } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { incidentSchema, statusSchema, INCIDENT_STATUSES } from "../schemas.js";
+import { DEADLINE } from "./reports.js";
 
 export const incidents = Router();
 
 const SELECT_INCIDENT = `
   SELECT i.*, a.name AS asset, a.ip_address, c.id AS client_id, c.name AS client,
-         an.first_name || ' ' || an.last_name AS analyst
+         an.first_name || ' ' || an.last_name AS analyst,
+         -- the deadline set by the severity (db/migrations/007_incident_deadlines.sql)
+         ${DEADLINE}
     FROM incidents i
     JOIN assets a        ON a.id = i.asset_id
     JOIN clients c       ON c.id = a.client_id

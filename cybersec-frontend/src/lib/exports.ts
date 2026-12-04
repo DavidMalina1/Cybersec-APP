@@ -12,6 +12,8 @@ export const INCIDENT_COLUMNS: CsvColumn<Incident>[] = [
   { header: 'Type', value: (i) => i.type },
   { header: 'Severity', value: (i) => i.severity },
   { header: 'Status', value: (i) => i.status },
+  { header: 'Deadline', value: (i) => csvDateTime(i.due_at) },
+  { header: 'Overdue', value: (i) => (i.overdue ? 'yes' : 'no') },
   { header: 'Analyst', value: (i) => i.analyst },
   { header: 'Description', value: (i) => i.description },
 ]

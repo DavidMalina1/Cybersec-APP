@@ -36,6 +36,16 @@ export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
   return { data, loading, error, reload }
 }
 
+/** The current time, refreshed every minute: for "due in 5 h" labels that must not go stale. */
+export function useNow(everyMs = 60_000): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs)
+    return () => clearInterval(t)
+  }, [everyMs])
+  return now
+}
+
 /** Delays a value (e.g. the search text) so we don't send a request on every keystroke. */
 export function useDebounce<T>(value: T, delay = 300): T {
   const [debounced, setDebounced] = useState(value)

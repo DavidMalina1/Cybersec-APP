@@ -4,6 +4,7 @@ import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
 import { idParam } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { analystSchema } from "../schemas.js";
+import { DEADLINE } from "./reports.js";
 
 export const analysts = Router();
 
@@ -19,7 +20,7 @@ analysts.get("/:id", async (req, res) => {
 analysts.get("/:id/incidents", async (req, res) => {
   const id = idParam(req.params.id);
   await getById("analysts", id, "Analyst");
-  res.json(await query("SELECT * FROM analyst_incidents($1)", [id]));
+  res.json(await query(`SELECT i.*, ${DEADLINE} FROM analyst_incidents($1) i ORDER BY due_at`, [id]));
 });
 
 analysts.post("/", adminOnly, async (req, res) => {

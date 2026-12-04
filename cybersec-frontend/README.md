@@ -39,6 +39,7 @@ src/
     supabase.ts            the Supabase client (used only for login/logout)
     csv.ts                 CSV export, safe against formula injection (+ csv.test.ts)
     exports.ts             the columns of each export
+    deadline.ts            "overdue by 3 days" / "due in 5 h" labels (+ deadline.test.ts)
   auth/
     AuthContext.ts         useAuth(): session, role, signOut; usePermissions(): what the user may do
     AuthProvider.tsx       keeps track of the logged-in user
@@ -59,7 +60,7 @@ src/
   pages/
     Login.tsx              the login form
     NoAccess.tsx           shown to a login that has no role yet
-    Dashboard.tsx          key numbers, chart, risk ranking
+    Dashboard.tsx          my work (analysts), key numbers, chart, risk ranking, team workload, deadlines
     Clients.tsx            list + search (F4) + CRUD (F1)
     ClientDetail.tsx       assets, risk score, history (F7)
     Assets.tsx             list + search by IP (F4)

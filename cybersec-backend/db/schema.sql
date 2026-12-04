@@ -432,3 +432,20 @@ FOR EACH ROW EXECUTE FUNCTION public.log_user_role_change();
 CREATE TRIGGER trg_user_role_events_append_only
 BEFORE UPDATE OR DELETE ON public.user_role_events
 FOR EACH ROW EXECUTE FUNCTION public.forbid_audit_change();
+
+-- ============ DEADLINES (SLA by severity) ============
+
+CREATE OR REPLACE FUNCTION public.incident_sla(p_severity TEXT)
+RETURNS INTERVAL LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+    SELECT CASE p_severity
+               WHEN 'critical' THEN interval '4 hours'
+               WHEN 'high'     THEN interval '24 hours'
+               WHEN 'low'      THEN interval '168 hours'
+               ELSE                 interval '72 hours'   -- medium, or no severity yet
+           END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.incident_due_at(p_occurred_at TIMESTAMPTZ, p_severity TEXT)
+RETURNS TIMESTAMPTZ LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT p_occurred_at + public.incident_sla(p_severity);
+$$;
