@@ -2,7 +2,7 @@ import "dotenv/config";
 import type { RequestHandler } from "express";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { HttpError } from "./errors.js";
-import { query } from "./db.js";
+import { actingUser, query } from "./db.js";
 
 // Authentication with Supabase Auth.
 // The frontend logs the user in through Supabase and sends the access token on every request:
@@ -57,7 +57,10 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     [payload.sub],
   );
   req.user = { id: payload.sub!, email: payload.email, role: row?.role ?? null, analyst_id: row?.analyst_id ?? null };
-  next();
+
+  // Write requests: every query from here on records this user in the audit log (see db.ts)
+  if (req.method === "GET" || req.method === "HEAD") return next();
+  actingUser.run({ id: req.user.id, email: req.user.email }, next);
 };
 
 /** Lets the request through only if the user has one of the given roles (otherwise 403). */

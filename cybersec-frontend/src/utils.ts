@@ -37,3 +37,31 @@ export function emptyToNull<T extends Record<string, unknown>>(obj: T): T {
     Object.entries(obj).map(([k, v]) => [k, typeof v === 'string' && v.trim() === '' ? null : v]),
   ) as T
 }
+
+/**
+ * An exact moment (ISO, UTC) in the browser's time zone: "2026-12-04T10:15:00Z" → "4 Dec 2026, 12:15".
+ * Used for the audit log, which stores real timestamps (TIMESTAMPTZ).
+ */
+export function formatInstant(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  occurred_at: 'date', type: 'type', description: 'description', severity: 'severity',
+  status: 'status', asset_id: 'asset', analyst_id: 'analyst',
+}
+
+/** A one-line, human description of an audit entry. */
+export function describeEvent(e: { action: string; old_status: string | null; new_status: string | null; changes: Record<string, unknown> }): string {
+  switch (e.action) {
+    case 'created': return 'Reported the incident'
+    case 'deleted': return 'Deleted the incident'
+    case 'status_changed': return `Status: ${e.old_status} → ${e.new_status}`
+    default: {
+      const fields = Object.keys(e.changes).map((k) => FIELD_LABELS[k] ?? k)
+      return `Changed ${fields.join(', ')}`
+    }
+  }
+}

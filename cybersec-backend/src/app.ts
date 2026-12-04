@@ -10,6 +10,7 @@ import { vulnerabilities } from "./routes/vulnerabilities.js";
 import { incidents } from "./routes/incidents.js";
 import { detections } from "./routes/detections.js";
 import { reports } from "./routes/reports.js";
+import { audit } from "./routes/audit.js";
 
 export const app = express();
 
@@ -46,6 +47,7 @@ app.use("/api/vulnerabilities", vulnerabilities);
 app.use("/api/incidents", incidents);
 app.use("/api/detections", detections);
 app.use("/api/reports", reports);
+app.use("/api/audit", audit);
 
 app.use(notFoundRoute);
 app.use(errorHandler);

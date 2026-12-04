@@ -4,7 +4,7 @@
 
 import type {
   Analyst, Asset, Client, ClientRisk, Detection, HistoryEvent, Incident,
-  IncidentStatus, Me, MonthlyReport, Vulnerability,
+  AuditEntry, IncidentEvent, IncidentStatus, Me, MonthlyReport, Vulnerability,
 } from './types'
 import { supabase } from '../lib/supabase'
 
@@ -100,6 +100,10 @@ export const api = {
     setStatus: (id: number, status: IncidentStatus) =>
       request<{ id: number; status: IncidentStatus }>('PATCH', `/incidents/${id}/status`, { status }),
     remove: (id: number) => request<void>('DELETE', `/incidents/${id}`),
+    history: (id: number) => request<IncidentEvent[]>('GET', `/incidents/${id}/history`),
+  },
+  audit: {
+    list: (f: { limit?: number; user?: string } = {}) => request<AuditEntry[]>('GET', '/audit' + qs(f)),
   },
   detections: {
     create: (data: { asset_id: number; vulnerability_id: number; detected_on?: string }) =>

@@ -52,7 +52,8 @@ src/
     MonthlyChart.tsx       the monthly incidents chart (F8)
     ClientForm.tsx         create/edit a client (F1)
     AssetForm.tsx          create/edit an asset (F1)
-    IncidentsTable.tsx     incidents table with status change (F6)
+    IncidentsTable.tsx     incidents table with status change (F6) and History button
+    IncidentHistory.tsx    an incident's audit log as a timeline
   pages/
     Login.tsx              the login form
     NoAccess.tsx           shown to a login that has no role yet
@@ -64,6 +65,7 @@ src/
     Incidents.tsx          report (F2), filters (F5), status (F6)
     Analysts.tsx           "My incidents" (F5)
     Vulnerabilities.tsx    the CVE catalog
+    Activity.tsx           admin only: latest changes to all incidents
 ```
 
 ## Commands

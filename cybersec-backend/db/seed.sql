@@ -1,6 +1,7 @@
 -- Test data. WARNING: the first statement empties every table.
 -- Note: TRUNCATE ... CASCADE also empties user_roles (it references analysts). Re-run set_user_role afterwards.
-TRUNCATE clients, analysts, vulnerabilities, assets, incidents, detected_vulnerabilities
+-- It also clears the audit log; the inserts below are logged again as 'created' (with no user).
+TRUNCATE clients, analysts, vulnerabilities, assets, incidents, detected_vulnerabilities, incident_events
 RESTART IDENTITY CASCADE;
 
 INSERT INTO clients (name, tax_id, phone, email) VALUES
