@@ -92,6 +92,9 @@ export const api = {
   vulnerabilities: {
     list: () => request<Vulnerability[]>('GET', '/vulnerabilities'),
     create: (data: Partial<Vulnerability>) => request<Vulnerability>('POST', '/vulnerabilities', data),
+    /** Looks the CVE up in the NVD and adds it to the catalog, or refreshes it */
+    importFromNvd: (cve_code: string) =>
+      request<Vulnerability & { cvss_version: string; imported: 'added' | 'updated' }>('POST', '/vulnerabilities/import', { cve_code }),
     remove: (id: number) => request<void>('DELETE', `/vulnerabilities/${id}`),
   },
   incidents: {
