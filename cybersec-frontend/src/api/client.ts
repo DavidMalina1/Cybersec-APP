@@ -4,7 +4,7 @@
 
 import type {
   Analyst, Asset, Client, ClientRisk, Detection, HistoryEvent, Incident,
-  IncidentStatus, MonthlyReport, Vulnerability,
+  IncidentStatus, Me, MonthlyReport, Vulnerability,
 } from './types'
 import { supabase } from '../lib/supabase'
 
@@ -63,6 +63,7 @@ function qs(params: Record<string, string | number | undefined | null>) {
 
 // One function per backend endpoint, grouped by resource.
 export const api = {
+  me: () => request<Me>('GET', '/me'),
   clients: {
     list: (q?: string) => request<Client[]>('GET', '/clients' + qs({ q })),
     get: (id: number) => request<Client>('GET', `/clients/${id}`),

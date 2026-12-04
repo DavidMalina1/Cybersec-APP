@@ -6,6 +6,7 @@ import { useApi, useDebounce } from '../hooks/useApi'
 import { ClientForm } from '../components/ClientForm'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
+import { usePermissions } from '../auth/AuthContext'
 
 // F1 (create, update, delete) and F4 (search by name or tax ID).
 
@@ -18,6 +19,7 @@ export function Clients() {
   const [editing, setEditing] = useState<Client | 'new' | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   async function remove(c: Client) {
     if (!confirm(`Delete the client "${c.name}"? Its assets, incidents and vulnerabilities will be deleted too.`)) return
@@ -37,7 +39,7 @@ export function Clients() {
           <h1>Clients</h1>
           <div className="subtitle">The companies whose systems we protect</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing('new')}>+ Add client</button>
+        {isAdmin && <button className="btn btn-primary" onClick={() => setEditing('new')}>+ Add client</button>}
       </div>
 
       <section className="card">
@@ -59,8 +61,10 @@ export function Clients() {
                     <td>{c.email ?? '–'}</td>
                     <td>
                       <div className="actions">
-                        <button className="btn btn-sm" onClick={() => setEditing(c)}>Edit</button>
-                        <button className="btn btn-sm btn-danger" onClick={() => remove(c)}>Delete</button>
+                        {isAdmin && <>
+                          <button className="btn btn-sm" onClick={() => setEditing(c)}>Edit</button>
+                          <button className="btn btn-sm btn-danger" onClick={() => remove(c)}>Delete</button>
+                        </>}
                       </div>
                     </td>
                   </tr>

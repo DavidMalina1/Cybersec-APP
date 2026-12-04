@@ -3,6 +3,7 @@ import { z } from "zod";
 import { query } from "../db.js";
 import { insertRow, deleteRow, defined } from "../crud.js";
 import { idParam } from "../errors.js";
+import { adminOnly } from "../auth.js";
 import { detectionSchema, DETECTION_STATUSES } from "../schemas.js";
 
 // The vulnerabilities found when scanning assets (the M:N link table).
@@ -31,7 +32,7 @@ detections.get("/", async (req, res) => {
   );
 });
 
-// F3: record a vulnerability found by a scan
+// F3: record a vulnerability found by a scan (admins and analysts)
 detections.post("/", async (req, res) => {
   res.status(201).json(await insertRow("detected_vulnerabilities", defined(detectionSchema.parse(req.body))));
 });
@@ -44,7 +45,7 @@ detections.patch("/:assetId/:vulnerabilityId/remediate", async (req, res) => {
   res.json({ asset_id: assetId, vulnerability_id: vulnerabilityId, status: "remediated" });
 });
 
-detections.delete("/:assetId/:vulnerabilityId", async (req, res) => {
+detections.delete("/:assetId/:vulnerabilityId", adminOnly, async (req, res) => {
   await deleteRow(
     "detected_vulnerabilities",
     { asset_id: idParam(req.params.assetId), vulnerability_id: idParam(req.params.vulnerabilityId) },

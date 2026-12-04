@@ -1,4 +1,5 @@
 -- Test data. WARNING: the first statement empties every table.
+-- Note: TRUNCATE ... CASCADE also empties user_roles (it references analysts). Re-run set_user_role afterwards.
 TRUNCATE clients, analysts, vulnerabilities, assets, incidents, detected_vulnerabilities
 RESTART IDENTITY CASCADE;
 

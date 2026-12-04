@@ -47,6 +47,7 @@ db/
   seed.sql           test data (empties the tables first!)
   migrations/
     001_translate_to_english.sql   converts the old Romanian database in place
+    002_user_roles.sql             roles: admin / analyst (user_roles + set_user_role)
 ```
 
 ## Authentication
@@ -63,6 +64,29 @@ A missing, expired or forged token gets `401`. `GET /api/me` returns the logged-
 Accounts are created by an administrator in Supabase → *Authentication → Users*.
 
 CORS only allows the address(es) in `FRONTEND_URL`.
+
+### Roles
+
+What a login may do is stored in the `user_roles` table (`db/migrations/002_user_roles.sql`) and read
+on every request, so a change applies immediately.
+
+| | admin | analyst | no role |
+|---|---|---|---|
+| read everything (`GET`) | ✓ | ✓ | – |
+| report an incident, record a scan result, mark remediated | ✓ | ✓ | – |
+| change an incident / its status | any | only if assigned to them | – |
+| reassign an incident to another analyst | ✓ | – | – |
+| create / edit / delete clients, assets, analysts, CVEs | ✓ | – | – |
+| delete incidents and detections | ✓ | – | – |
+
+A login with no role gets `403` on everything except `GET /api/me`.
+Give roles in the Supabase SQL Editor (the login must exist in *Authentication → Users* first):
+
+```sql
+SELECT set_user_role('admin@example.com', 'admin');
+SELECT set_user_role('maria.ionescu@cybersec.ro', 'analyst', 2);  -- 2 = her id in the analysts table
+DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 'someone@example.com');  -- revoke
+```
 
 ## Endpoints
 
@@ -110,6 +134,7 @@ curl -X POST http://localhost:3000/api/incidents \
 | Code | When |
 |---|---|
 | 401 | not logged in, or the session expired |
+| 403 | logged in, but the role does not allow it
 | 400 | invalid data (missing field, unknown severity, CVSS > 10, ID that is not a number, referenced record missing) |
 | 404 | the resource does not exist |
 | 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |

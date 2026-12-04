@@ -14,7 +14,7 @@ const MENU = [
 ]
 
 export function Layout() {
-  const { session, signOut } = useAuth()
+  const { session, me, signOut } = useAuth()
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -30,6 +30,7 @@ export function Layout() {
         </nav>
         <div className="user-box">
           <div className="user-email" title={session?.user.email}>{session?.user.email}</div>
+          {me?.role && <div className="user-role">{me.role}</div>}
           <button className="btn btn-sm user-logout" onClick={signOut}>Log out</button>
         </div>
       </aside>

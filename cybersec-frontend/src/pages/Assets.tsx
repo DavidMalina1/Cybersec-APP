@@ -5,6 +5,7 @@ import { useApi, useDebounce } from '../hooks/useApi'
 import { AssetForm } from '../components/AssetForm'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
+import { usePermissions } from '../auth/AuthContext'
 
 // The list of every IT asset, with search by IP address (F4).
 
@@ -14,6 +15,7 @@ export function Assets() {
   const { data, loading, error, reload } = useApi(() => api.assets.list({ ip: searchedIp }), [searchedIp])
   const [adding, setAdding] = useState(false)
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   return (
     <>
@@ -22,7 +24,7 @@ export function Assets() {
           <h1>IT assets</h1>
           <div className="subtitle">Our clients' servers, workstations, routers and websites</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add asset</button>
+        {isAdmin && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add asset</button>}
       </div>
 
       <section className="card">

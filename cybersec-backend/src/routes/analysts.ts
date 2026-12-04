@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query } from "../db.js";
 import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
 import { idParam } from "../errors.js";
+import { adminOnly } from "../auth.js";
 import { analystSchema } from "../schemas.js";
 
 export const analysts = Router();
@@ -21,16 +22,16 @@ analysts.get("/:id/incidents", async (req, res) => {
   res.json(await query("SELECT * FROM analyst_incidents($1)", [id]));
 });
 
-analysts.post("/", async (req, res) => {
+analysts.post("/", adminOnly, async (req, res) => {
   res.status(201).json(await insertRow("analysts", defined(analystSchema.parse(req.body))));
 });
 
-analysts.patch("/:id", async (req, res) => {
+analysts.patch("/:id", adminOnly, async (req, res) => {
   const data = defined(analystSchema.partial().parse(req.body));
   res.json(await updateRow("analysts", { id: idParam(req.params.id) }, data, "Analyst"));
 });
 
-analysts.delete("/:id", async (req, res) => {
+analysts.delete("/:id", adminOnly, async (req, res) => {
   await deleteRow("analysts", { id: idParam(req.params.id) }, "Analyst");
   res.status(204).end();
 });

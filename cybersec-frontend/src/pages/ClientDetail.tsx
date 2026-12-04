@@ -8,6 +8,7 @@ import { CvssBadge, Empty, ErrorMessage, Loading, Modal, SeverityBadge, StatusBa
 import { useToast } from '../components/Toast'
 import type { Severity } from '../api/types'
 import { formatDate } from '../utils'
+import { usePermissions } from '../auth/AuthContext'
 
 // A client's page: their details, risk score, assets and history (F7).
 
@@ -15,6 +16,7 @@ export function ClientDetail() {
   const id = Number(useParams().id) // ":id" from the address, e.g. /clients/3 → 3
   const navigate = useNavigate()
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   const client = useApi(() => api.clients.get(id), [id])
   const risk = useApi(() => api.clients.risk(id), [id])
@@ -50,10 +52,12 @@ export function ClientDetail() {
             Tax ID <span className="mono">{c.tax_id ?? '–'}</span> · {c.phone ?? 'no phone'} · {c.email ?? 'no email'}
           </div>
         </div>
-        <div className="actions">
-          <button className="btn" onClick={() => setDialog('client')}>Edit</button>
-          <button className="btn btn-danger" onClick={remove}>Delete</button>
-        </div>
+        {isAdmin && (
+          <div className="actions">
+            <button className="btn" onClick={() => setDialog('client')}>Edit</button>
+            <button className="btn btn-danger" onClick={remove}>Delete</button>
+          </div>
+        )}
       </div>
       <ErrorMessage message={error} />
 
@@ -76,7 +80,7 @@ export function ClientDetail() {
       <section className="card">
         <div className="page-header" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>IT assets</h2>
-          <button className="btn btn-primary btn-sm" onClick={() => setDialog('asset')}>+ Add asset</button>
+          {isAdmin && <button className="btn btn-primary btn-sm" onClick={() => setDialog('asset')}>+ Add asset</button>}
         </div>
         <ErrorMessage message={assets.error} />
         {assets.loading ? <Loading /> : !assets.data?.length ? <Empty>This client has no assets yet.</Empty> : (

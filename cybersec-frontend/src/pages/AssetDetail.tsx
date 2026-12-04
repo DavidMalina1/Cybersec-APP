@@ -7,6 +7,7 @@ import { AssetForm } from '../components/AssetForm'
 import { CvssBadge, Empty, ErrorMessage, Field, Loading, Modal, StatusBadge } from '../components/ui'
 import { useToast } from '../components/Toast'
 import { formatDate, localToday } from '../utils'
+import { usePermissions } from '../auth/AuthContext'
 
 // An asset's page: the vulnerabilities found by scans (F3) and their remediation (F6).
 
@@ -14,6 +15,7 @@ export function AssetDetail() {
   const id = Number(useParams().id)
   const navigate = useNavigate()
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   const asset = useApi(() => api.assets.get(id), [id])
   const vulns = useApi(() => api.assets.vulnerabilities(id), [id])
@@ -64,10 +66,12 @@ export function AssetDetail() {
             <Link to={`/clients/${a.client_id}`}>view client</Link>
           </div>
         </div>
-        <div className="actions">
-          <button className="btn" onClick={() => setDialog('asset')}>Edit</button>
-          <button className="btn btn-danger" onClick={remove}>Delete</button>
-        </div>
+        {isAdmin && (
+          <div className="actions">
+            <button className="btn" onClick={() => setDialog('asset')}>Edit</button>
+            <button className="btn btn-danger" onClick={remove}>Delete</button>
+          </div>
+        )}
       </div>
       <ErrorMessage message={error} />
 

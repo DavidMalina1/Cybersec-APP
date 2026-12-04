@@ -5,6 +5,7 @@ import { INCIDENT_STATUSES, type Incident, type IncidentStatus } from '../api/ty
 import { formatDate } from '../utils'
 import { Empty, ErrorMessage, SeverityBadge } from './ui'
 import { useToast } from './Toast'
+import { usePermissions } from '../auth/AuthContext'
 
 // The incidents table, used on the Incidents page and on the Analysts page.
 // The status is changed right in the table (F6), through a dropdown.
@@ -17,6 +18,7 @@ interface Props {
 
 export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
   const toast = useToast()
+  const { canEditIncident } = usePermissions()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState<number | null>(null) // id of the incident being saved
 
@@ -63,7 +65,8 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
                 <td><SeverityBadge value={i.severity} /></td>
                 {!hideAnalyst && <td>{i.analyst ?? <span className="muted">unassigned</span>}</td>}
                 <td>
-                  <select value={i.status} disabled={saving === i.id} aria-label={`Status of incident ${i.id}`}
+                  <select value={i.status} disabled={saving === i.id || !canEditIncident(i)} aria-label={`Status of incident ${i.id}`}
+                          title={canEditIncident(i) ? undefined : 'Only the assigned analyst or an admin can change this'}
                           onChange={(e) => changeStatus(i, e.target.value as IncidentStatus)}
                           className={`status-select status-${i.status.replace(' ', '-')}`}>
                     {INCIDENT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}

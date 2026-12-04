@@ -99,3 +99,13 @@ export interface ClientRisk {
   open_vulnerabilities: number
   risk_score: number
 }
+
+export type Role = 'admin' | 'analyst'
+
+/** The logged-in user, from GET /api/me */
+export interface Me {
+  id: string
+  email?: string
+  role: Role | null          // null = logged in, but no access granted yet
+  analyst_id: number | null  // for analysts: their row in the analysts table
+}

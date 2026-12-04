@@ -21,6 +21,10 @@ The app uses **Supabase Auth** (email + password). There is no public sign-up: a
 the accounts in Supabase → *Authentication → Users → Add user*. After login, every request to the backend
 carries the user's access token (`Authorization: Bearer …`); if the backend answers 401, the app logs out.
 
+Each login also needs a role (**admin** or **analyst**, see the backend README). The app reads it from
+`GET /api/me` and hides the buttons the role may not use; the backend enforces the same rules.
+A login without a role sees a "No access yet" page.
+
 Keep both terminal windows open: one for the backend (port 3000) and one for the frontend (port 5173).
 
 ## Structure
@@ -34,7 +38,7 @@ src/
   lib/
     supabase.ts            the Supabase client (used only for login/logout)
   auth/
-    AuthContext.ts         useAuth(): the current session + signOut
+    AuthContext.ts         useAuth(): session, role, signOut; usePermissions(): what the user may do
     AuthProvider.tsx       keeps track of the logged-in user
   api/
     types.ts               the shape of the data coming from the backend
@@ -51,6 +55,7 @@ src/
     IncidentsTable.tsx     incidents table with status change (F6)
   pages/
     Login.tsx              the login form
+    NoAccess.tsx           shown to a login that has no role yet
     Dashboard.tsx          key numbers, chart, risk ranking
     Clients.tsx            list + search (F4) + CRUD (F1)
     ClientDetail.tsx       assets, risk score, history (F7)

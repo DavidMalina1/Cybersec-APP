@@ -1,8 +1,9 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
 import { insertRow, updateRow, deleteRow, defined } from "../crud.js";
-import { idParam, notFound } from "../errors.js";
+import { HttpError, idParam, notFound } from "../errors.js";
+import { adminOnly } from "../auth.js";
 import { incidentSchema, statusSchema, INCIDENT_STATUSES } from "../schemas.js";
 
 export const incidents = Router();
@@ -14,6 +15,18 @@ const SELECT_INCIDENT = `
     JOIN assets a        ON a.id = i.asset_id
     JOIN clients c       ON c.id = a.client_id
     LEFT JOIN analysts an ON an.id = i.analyst_id`;
+
+/**
+ * Admins may change any incident; an analyst only the ones assigned to them.
+ * (A missing incident is left to the UPDATE, which answers 404.)
+ */
+async function assertCanEdit(req: Request, id: number) {
+  if (req.user?.role === "admin") return;
+  const [row] = await query<{ analyst_id: number | null }>("SELECT analyst_id FROM incidents WHERE id = $1", [id]);
+  if (row && row.analyst_id !== req.user?.analyst_id) {
+    throw new HttpError(403, "You can only change incidents assigned to you");
+  }
+}
 
 // GET /api/incidents?status=open&analyst_id=1&client_id=3
 incidents.get("/", async (req, res) => {
@@ -48,19 +61,26 @@ incidents.post("/", async (req, res) => {
 });
 
 incidents.patch("/:id", async (req, res) => {
+  const id = idParam(req.params.id);
   const data = defined(incidentSchema.partial().parse(req.body));
-  res.json(await updateRow("incidents", { id: idParam(req.params.id) }, data, "Incident"));
+  await assertCanEdit(req, id);
+  // Only an admin may hand an incident over to someone else
+  if (req.user?.role !== "admin" && "analyst_id" in data && data.analyst_id !== req.user?.analyst_id) {
+    throw new HttpError(403, "Only an administrator can reassign an incident");
+  }
+  res.json(await updateRow("incidents", { id }, data, "Incident"));
 });
 
 // F6: change the status through the set_incident_status function
 incidents.patch("/:id/status", async (req, res) => {
   const id = idParam(req.params.id);
   const { status } = statusSchema.parse(req.body);
+  await assertCanEdit(req, id);
   await query("SELECT set_incident_status($1, $2)", [id, status]);
   res.json({ id, status });
 });
 
-incidents.delete("/:id", async (req, res) => {
+incidents.delete("/:id", adminOnly, async (req, res) => {
   await deleteRow("incidents", { id: idParam(req.params.id) }, "Incident");
   res.status(204).end();
 });
