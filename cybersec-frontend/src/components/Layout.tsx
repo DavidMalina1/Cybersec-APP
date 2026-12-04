@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 
 // The structure shared by every page: the menu on the left + the content area.
 // <Outlet /> is where React Router draws the current page.
@@ -13,6 +14,7 @@ const MENU = [
 ]
 
 export function Layout() {
+  const { session, signOut } = useAuth()
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -26,6 +28,10 @@ export function Layout() {
             <NavLink key={m.to} to={m.to} end={m.end}>{m.label}</NavLink>
           ))}
         </nav>
+        <div className="user-box">
+          <div className="user-email" title={session?.user.email}>{session?.user.email}</div>
+          <button className="btn btn-sm user-logout" onClick={signOut}>Log out</button>
+        </div>
       </aside>
       <main className="content">
         <Outlet />

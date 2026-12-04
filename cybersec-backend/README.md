@@ -15,6 +15,7 @@ You need **Node.js 20+** ([nodejs.org](https://nodejs.org)).
 3. In Supabase, click **Connect** (top of the *CyberSecurity APP* project) → **Session pooler** → copy the URI.
    Put it in `DATABASE_URL` in `.env` and replace `[YOUR-PASSWORD]` with the database password
    (reset it in *Project Settings → Database* if you forgot it).
+   Also set `SUPABASE_URL` (*Project Settings → API → Project URL*) and `FRONTEND_URL`.
 4. Start the server in development mode (it restarts on every change):
    ```bash
    npm run dev
@@ -32,6 +33,7 @@ src/
   server.ts          starts the server
   app.ts             configures Express and mounts the routes
   db.ts              the Postgres connection (pool)
+  auth.ts            checks the Supabase login token on every request
   crud.ts            INSERT / UPDATE / DELETE helpers
   schemas.ts         validation of incoming data (Zod)
   errors.ts          turns errors into HTTP responses
@@ -42,6 +44,21 @@ db/
   migrations/
     001_translate_to_english.sql   converts the old Romanian database in place
 ```
+
+## Authentication
+
+Every route except `/api/health` needs a logged-in user. Send the Supabase access token:
+
+```
+Authorization: Bearer <access_token>
+```
+
+The backend checks the token's signature with Supabase's public keys
+(`SUPABASE_URL/auth/v1/.well-known/jwks.json`), its issuer and its audience (`authenticated`).
+A missing, expired or forged token gets `401`. `GET /api/me` returns the logged-in user.
+Accounts are created by an administrator in Supabase → *Authentication → Users*.
+
+CORS only allows the address(es) in `FRONTEND_URL`.
 
 ## Endpoints
 
@@ -88,6 +105,7 @@ curl -X POST http://localhost:3000/api/incidents \
 
 | Code | When |
 |---|---|
+| 401 | not logged in, or the session expired |
 | 400 | invalid data (missing field, unknown severity, CVSS > 10, ID that is not a number, referenced record missing) |
 | 404 | the resource does not exist |
 | 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |
@@ -97,4 +115,5 @@ Every error has the shape `{"error": "message", "details": [...]}`.
 ## Security
 
 Every table has Row Level Security enabled with no policies, so the public Supabase API (`anon` key) sees nothing.
-Only this backend reads the data, through the direct connection in `.env`, which stays on the server.
+Only this backend reads the data, through the direct connection in `.env`, which stays on the server,
+and only for requests carrying a valid login token.
