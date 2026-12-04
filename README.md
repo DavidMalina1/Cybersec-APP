@@ -1,0 +1,144 @@
+# CyberSecurity APP
+
+A full-stack web application for a company that monitors the cybersecurity of its client businesses.
+It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on them by scans, and the
+**security incidents** that hit them, and ranks clients by how exposed they are.
+
+**React 19 + TypeScript** frontend · **Express 5** REST API · **PostgreSQL** on **Supabase**
+
+---
+
+## Features
+
+- **Clients, assets, analysts and a CVE catalog**: create, edit, delete, with validation on both sides
+- **Scan results**: record which CVEs were found on an asset, then mark them as remediated
+- **Incidents**: report phishing, malware, ransomware, DDoS, data leaks…, set the severity, assign an
+  analyst and move them through `open → in progress → resolved`
+- **Dashboard**: incidents per month by severity (chart), unresolved incidents, and a
+  **risk ranking** of clients (sum of the CVSS scores of their open vulnerabilities)
+- **Client history**: every incident and vulnerability on a client's assets, in one timeline
+- **Search**: clients by name or tax ID, assets by the start of their IP address
+- **"My incidents"**: the open incidents assigned to each analyst
+
+## Security
+
+As a security product, the app protects its own data:
+
+| Layer | Protection |
+|---|---|
+| Login | Supabase Auth (email + password); public sign-up is disabled, accounts are created by an admin |
+| API | Every route checks the Supabase access token's signature (ES256, public JWKS), issuer and audience |
+| Roles | **admin** manages everything; **analyst** reads everything, reports incidents and changes only the incidents assigned to them. Enforced in the API; the UI hides what the role cannot do |
+| Database | Row Level Security on every table, so the public Supabase API sees nothing; only the backend reads data |
+| Connection | TLS to Postgres with the server certificate verified against Supabase's root CA |
+| Browser | CORS restricted to the frontend's address |
+| Input | Zod validation mirroring the database constraints; all SQL parameterized |
+
+## Tech stack
+
+| | |
+|---|---|
+| **Frontend** | React 19, TypeScript, Vite, React Router, Recharts, Supabase JS (login only) |
+| **Backend** | Node.js, Express 5, TypeScript, Zod, node-postgres, jose (JWT verification) |
+| **Database** | PostgreSQL 17 on Supabase: constraints, indexes, PL/pgSQL functions, views, RLS |
+
+## Architecture
+
+```
+ Browser (React, :5173)
+   │  1. log in ───────────────────────────►  Supabase Auth
+   │  ◄─────────────── access token (JWT) ──
+   │
+   │  2. /api/... + Authorization: Bearer <token>
+   ▼
+ Express API (:3000) ── checks token + role ──►  PostgreSQL (Supabase)
+                        (TLS, verified CA)       tables · functions · views
+```
+
+The frontend never reads the database directly: the publishable Supabase key is used only to log in,
+and Row Level Security blocks it from every table.
+
+## Data model
+
+```
+clients ──< assets ──< incidents >── analysts ──── user_roles ──── auth.users
+               │
+               └──< detected_vulnerabilities >── vulnerabilities (CVE catalog)
+```
+
+- **Procedural part (PL/pgSQL):** `client_risk_score`, `set_incident_status`, `mark_remediated`,
+  `search_clients`, `search_assets_by_ip`, `analyst_incidents`, `set_user_role`
+- **Views:** `v_monthly_report`, `v_open_incidents`, `v_client_history`, `v_client_risk`
+
+## Getting started
+
+You need **Node.js 22** (or 20.19+) and a free **Supabase** project.
+
+### 1. Database
+
+In Supabase → **SQL Editor**, run:
+
+1. [`cybersec-backend/db/schema.sql`](cybersec-backend/db/schema.sql): tables, indexes, functions, views, roles
+2. [`cybersec-backend/db/seed.sql`](cybersec-backend/db/seed.sql): sample data (optional; it empties the tables first)
+
+Then in **Authentication**:
+
+- **Sign In / Providers** → turn off *Allow new users to sign up*
+- **Users** → **Add user** for yourself, and make yourself an admin in the SQL Editor:
+  ```sql
+  SELECT set_user_role('you@example.com', 'admin');
+  ```
+
+### 2. Backend
+
+```bash
+cd cybersec-backend
+npm install
+cp .env.example .env    # fill in DATABASE_URL and SUPABASE_URL
+npm run dev             # http://localhost:3000/api/health
+```
+
+Download Supabase's CA certificate (**Project Settings → Database → SSL Configuration**) and save it as
+`cybersec-backend/certs/supabase-ca.crt` if it is not there already.
+
+### 3. Frontend
+
+```bash
+cd cybersec-frontend
+npm install
+cp .env.example .env.local   # fill in the Supabase URL and publishable key
+npm run dev                  # http://localhost:5173
+```
+
+Open <http://localhost:5173> and log in.
+
+## Roles
+
+| | admin | analyst |
+|---|:-:|:-:|
+| View everything | ✓ | ✓ |
+| Report incidents, record scan results, mark remediated | ✓ | ✓ |
+| Change an incident's details or status | any | only their own |
+| Manage clients, assets, analysts, CVEs; delete records | ✓ | – |
+
+Give an analyst access (their login must exist in Supabase first; `2` is their id in `analysts`):
+
+```sql
+SELECT set_user_role('maria.ionescu@cybersec.ro', 'analyst', 2);
+```
+
+A login without a role can sign in but sees a "No access yet" page.
+
+## Project structure
+
+```
+cybersec-backend/     Express API: routes, validation, auth, database access
+  db/                 schema.sql, seed.sql, migrations/
+  certs/              Supabase root CA (public)
+cybersec-frontend/    React app: pages, components, API client, auth
+```
+
+More detail, including every API endpoint and error code:
+
+- [Backend README](cybersec-backend/README.md)
+- [Frontend README](cybersec-frontend/README.md)
