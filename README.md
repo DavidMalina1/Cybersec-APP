@@ -155,7 +155,7 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-125 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+129 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
 rate limits and security headers, validation and error codes, search, pagination, time zones, user
 management, the NVD import (against a fake NVD), deadlines and workload, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
@@ -169,6 +169,40 @@ The frontend has unit tests for the CSV export and the deadline labels (`cd cybe
 
 GitHub Actions runs both test suites, plus type-checking, linting and both builds, on every push.
 
+## Deploy (Render)
+
+The app runs online as **one web service** on [Render](https://render.com): the backend serves the API
+under `/api` and the built frontend at every other address. The database and logins stay on Supabase.
+Everything is described in [`render.yaml`](render.yaml); Render redeploys on every push to `main`.
+
+1. Create a Render account and connect your GitHub account.
+2. **New → Blueprint** → choose this repository. Render reads `render.yaml` and asks for:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | **secret**: Supabase → Connect → Session pooler URI, with the database password |
+   | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+   | `VITE_SUPABASE_URL` | the same URL (built into the frontend) |
+   | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API keys → publishable key (public by design) |
+   | `FRONTEND_URL` | the service's address, e.g. `https://cybersec-app.onrender.com` (fill in after the first deploy if you don't know it yet) |
+   | `NVD_API_KEY` | optional; leave empty |
+
+3. **Apply**. The first build takes a few minutes; then open the address Render shows and log in.
+   `/api/health` answers `{"status":"ok","database":"connected"}` when the database connection works.
+
+Notes:
+
+- **Free plan:** the service sleeps after 15 minutes without visitors; the next visit waits about a
+  minute. The *Starter* plan stays awake. Supabase's free plan pauses a project after a week without use.
+- **Security in production:** HTTPS (Render), HSTS, a Content Security Policy that lets the page talk only to
+  this site and Supabase, `TRUST_PROXY=1` so rate limits see the visitor's IP, and the database connection
+  still verified against Supabase's CA (`cybersec-backend/certs/`).
+- **Database changes** are not applied by a deploy: run new files from `cybersec-backend/db/migrations/`
+  in the Supabase SQL Editor first.
+- **Try the production build locally:** `npm run build` in both folders, then in `cybersec-backend`
+  start it with `SERVE_FRONTEND=true` (`$env:SERVE_FRONTEND="true"; npm start` in PowerShell) and open
+  <http://localhost:3000>.
+
 ## Project structure
 
 ```
@@ -177,6 +211,7 @@ cybersec-backend/     Express API: routes, validation, auth, database access
   test/               API tests (Vitest + Supertest)
   certs/              Supabase root CA (public)
 cybersec-frontend/    React app: pages, components, API client, auth
+render.yaml           deployment: one Render web service for both
 .github/workflows/    CI: type-check, lint, test, build
 ```
 

@@ -1,4 +1,6 @@
 import express from "express";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import helmet from "helmet";
 import { requestLimiter, writeLimiter } from "./rateLimit.js";
@@ -20,8 +22,20 @@ export const app = express();
 // Behind a reverse proxy (e.g. when deployed), set TRUST_PROXY=1 so rate limits see the real client IP.
 if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 
-// Security headers (and no "X-Powered-By: Express" telling attackers what we run)
-app.use(helmet());
+// Security headers (and no "X-Powered-By: Express" telling attackers what we run).
+// The Content Security Policy matters when this server also serves the frontend (SERVE_FRONTEND):
+// scripts only from this site, and the browser may call only this API and Supabase (for logging in).
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        connectSrc: ["'self'", ...(process.env.SUPABASE_URL ? [process.env.SUPABASE_URL] : [])],
+        // Upgrading http to https is right online, but breaks a local test on http://localhost
+        upgradeInsecureRequests: process.env.NODE_ENV === "production" ? [] : null,
+      },
+    },
+  }),
+);
 
 // Only the frontend's address may call the API from a browser (comma-separated list allowed).
 const allowedOrigins = (process.env.FRONTEND_URL ?? "http://localhost:5173")
@@ -37,6 +51,22 @@ app.get("/api/health", async (_req, res) => {
   await pool.query("SELECT 1");
   res.json({ status: "ok", database: "connected" });
 });
+
+// Production (one server for everything): also serve the built frontend (cybersec-frontend/dist).
+// Every address that is not /api gets index.html, so React Router can show the right page.
+if (process.env.SERVE_FRONTEND === "true") {
+  const dist = process.env.FRONTEND_DIST ?? fileURLToPath(new URL("../../cybersec-frontend/dist", import.meta.url));
+  if (!existsSync(`${dist}/index.html`)) {
+    throw new Error(`SERVE_FRONTEND is on, but there is no built frontend at ${dist}. Run "npm run build" in cybersec-frontend.`);
+  }
+  // Files with a hash in their name (assets/index-AbC123.js) never change: the browser may keep them a year
+  app.use("/assets", express.static(`${dist}/assets`, { immutable: true, maxAge: "1y" }));
+  app.use(express.static(dist, { index: false }));
+  app.get(/^(?!\/api(\/|$)).*/, (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache"); // always ask for the latest index.html after a deploy
+    res.sendFile(`${dist}/index.html`);
+  });
+}
 
 // Every route below needs a logged-in user
 app.use("/api", requireAuth);
