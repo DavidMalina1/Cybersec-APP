@@ -168,3 +168,26 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #bfd3fb; border-c
 .status-open { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
 .status-in-progress { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
 .status-resolved { background: var(--good-bg); color: var(--good); border-color: transparent; }
+
+/* A card's heading with a button on the right (e.g. Export CSV) */
+.card-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.card-title h2 { margin: 0; }
+
+/* ---------- Printing (a client's page prints as a report; "Save as PDF" in the print dialog) ---------- */
+.print-only { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; }
+  .sidebar, .no-print, .toast, .modal-backdrop { display: none !important; }
+  .print-only { display: block; }
+  .layout { display: block; }
+  .content { padding: 0; }
+  .card, .stat { border-color: #ccc; break-inside: avoid-page; }
+  .card { padding: 10px 0; border: none; border-top: 1px solid #ccc; border-radius: 0; }
+  table { font-size: 0.85rem; }
+  thead { display: table-header-group; } /* repeat the column names on every page */
+  tr { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+  .badge { border: 1px solid currentColor; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .report-heading { color: #555; font-size: 0.85rem; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 14px; }
+}

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api } from '../api/client'
 import { useApi, useDebounce } from '../hooks/useApi'
+import { ExportButton } from '../components/ExportButton'
+import { AUDIT_COLUMNS } from '../lib/exports'
 import { usePermissions } from '../auth/AuthContext'
 import { IncidentHistory } from '../components/IncidentHistory'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
@@ -30,6 +32,7 @@ export function Activity() {
         <div className="toolbar">
           <input className="search" type="search" placeholder="Filter by user email…" value={user}
                  onChange={(e) => setUser(e.target.value)} aria-label="Filter by user email" />
+          <span style={{ marginLeft: 'auto' }}><ExportButton name="activity" rows={log.data} columns={AUDIT_COLUMNS} /></span>
         </div>
         <ErrorMessage message={log.error} />
         {log.loading && !log.data ? <Loading /> : !log.data?.length ? <Empty>No activity.</Empty> : (

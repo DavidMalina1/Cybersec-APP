@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
+import { ExportButton } from '../components/ExportButton'
+import { INCIDENT_COLUMNS, MONTHLY_COLUMNS, riskColumns } from '../lib/exports'
 import { MonthlyChart } from '../components/MonthlyChart'
 import { Empty, ErrorMessage, Loading, SeverityBadge, StatusBadge } from '../components/ui'
 import { formatDate } from '../utils'
@@ -55,13 +57,19 @@ export function Dashboard() {
 
       <div className="grid-2">
         <section className="card">
-          <h2>Incidents per month, by severity</h2>
+          <div className="card-title">
+            <h2>Incidents per month, by severity</h2>
+            <ExportButton small name="incidents per month" rows={monthly.data} columns={MONTHLY_COLUMNS} />
+          </div>
           <ErrorMessage message={monthly.error} />
           {monthly.loading ? <Loading /> : monthly.data && <MonthlyChart data={monthly.data} />}
         </section>
 
         <section className="card">
-          <h2>Risk ranking</h2>
+          <div className="card-title">
+            <h2>Risk ranking</h2>
+            <ExportButton small name="risk ranking" rows={risk.data} columns={riskColumns(risk.data ?? [])} />
+          </div>
           <p className="muted" style={{ marginTop: -6, fontSize: '0.85rem' }}>
             Sum of the CVSS scores of open vulnerabilities (the <span className="mono">client_risk_score</span> function)
           </p>
@@ -91,7 +99,10 @@ export function Dashboard() {
       </div>
 
       <section className="card" style={{ marginTop: 20 }}>
-        <h2>Unresolved incidents</h2>
+        <div className="card-title">
+          <h2>Unresolved incidents</h2>
+          <ExportButton small name="unresolved incidents" rows={open.data} columns={INCIDENT_COLUMNS} />
+        </div>
         <ErrorMessage message={open.error} />
         {open.loading ? <Loading /> : !open.data?.length ? <Empty>There are no open incidents.</Empty> : (
           <div className="table-wrap">

@@ -25,6 +25,8 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
   (`192.168.1.0/24`)
 - **"My incidents"**: the open incidents assigned to each analyst
 - **Audit log**: the full history of every incident (who changed what, and when), plus an admin **Activity** page
+- **Export**: every list and report to CSV (safe to open in Excel); a client's page prints as a security
+  report (*Print / Save as PDF*)
 - **User management** (admins): give a login a role, change it or remove access, with an access log
 
 ## Security
@@ -158,7 +160,9 @@ cd cybersec-backend
 npm test
 ```
 
-GitHub Actions runs them, plus type-checking, linting and both builds, on every push.
+The frontend has unit tests for the CSV export (`cd cybersec-frontend && npm test`).
+
+GitHub Actions runs both test suites, plus type-checking, linting and both builds, on every push.
 
 ## Project structure
 

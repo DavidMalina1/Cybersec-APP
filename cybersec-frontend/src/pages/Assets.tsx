@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi, useDebounce } from '../hooks/useApi'
+import { ExportButton } from '../components/ExportButton'
+import { ASSET_COLUMNS } from '../lib/exports'
 import { AssetForm } from '../components/AssetForm'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
@@ -32,6 +34,7 @@ export function Assets() {
           <input className="search mono" type="search" placeholder="Search by IP, e.g. 192.168.1"
                  value={ip} onChange={(e) => setIp(e.target.value)} aria-label="Search by IP" />
           {searchedIp && data && <span className="muted">{data.length} results</span>}
+          <span style={{ marginLeft: 'auto' }}><ExportButton name={searchedIp ? `assets ${searchedIp}` : 'assets'} rows={data} columns={ASSET_COLUMNS} /></span>
         </div>
         <ErrorMessage message={error} />
         {loading && !data ? <Loading /> : !data?.length ? <Empty>No assets found.</Empty> : (

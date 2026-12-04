@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import type { Vulnerability } from '../api/types'
 import { useApi } from '../hooks/useApi'
+import { ExportButton } from '../components/ExportButton'
+import { VULNERABILITY_COLUMNS } from '../lib/exports'
 import { CvssBadge, ErrorMessage, Field, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
 import { emptyToNull } from '../utils'
@@ -39,10 +41,12 @@ export function Vulnerabilities() {
         </div>
         {isAdmin && (
           <div className="actions">
+            <ExportButton name="cve catalog" rows={data} columns={VULNERABILITY_COLUMNS} />
             <button className="btn" onClick={() => setAdding(true)}>+ Add by hand</button>
             <button className="btn btn-primary" onClick={() => setImporting(true)}>Import from NVD</button>
           </div>
         )}
+        {!isAdmin && <ExportButton name="cve catalog" rows={data} columns={VULNERABILITY_COLUMNS} />}
       </div>
 
       <section className="card">

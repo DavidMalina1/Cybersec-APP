@@ -37,6 +37,8 @@ src/
   utils.ts                 date formatting, cleaning up form values
   lib/
     supabase.ts            the Supabase client (used only for login/logout)
+    csv.ts                 CSV export, safe against formula injection (+ csv.test.ts)
+    exports.ts             the columns of each export
   auth/
     AuthContext.ts         useAuth(): session, role, signOut; usePermissions(): what the user may do
     AuthProvider.tsx       keeps track of the logged-in user
@@ -69,6 +71,18 @@ src/
     Users.tsx              admin only: logins, their roles, the access log
 ```
 
+## Exports
+
+- **Export CSV** on the incidents, assets, CVE catalog and activity pages, the dashboard's reports and a
+  client's assets and history. It saves what the page shows (with its filters), as UTF-8 with a BOM so Excel
+  shows ă, î, ș, ț correctly. Times are in local time (`2026-07-04 09:15`).
+- **Formula injection:** text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a
+  leading `'`, so a malicious incident description such as `=HYPERLINK(...)` cannot run as a formula when
+  the file is opened in Excel or LibreOffice (OWASP's advice).
+- **Print / Save as PDF** on a client's page prints it as a client security report: no menu or buttons, a
+  heading with the date and who prepared it, column names repeated on every page. Choose *Save as PDF* as
+  the printer.
+
 ## Commands
 
 | Command | What it does |
@@ -76,3 +90,5 @@ src/
 | `npm run dev` | starts the development server (reloads on every save) |
 | `npm run build` | checks the TypeScript types and builds the final version into `dist/` |
 | `npm run preview` | serves the `dist/` build so you can check it |
+| `npm test` | runs the unit tests (Vitest) |
+| `npm run lint` | checks the code (oxlint) |
