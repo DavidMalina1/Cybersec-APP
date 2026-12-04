@@ -1,29 +1,30 @@
 import { Router } from "express";
 import { query } from "../db.js";
-import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
+import { insertRow, updateRow, deleteRow, getById, defined, sendPage } from "../crud.js";
 import { idParam } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { assetSchema } from "../schemas.js";
 
 export const assets = Router();
 
-// GET /api/assets?ip=192.168.1   — F4: search by IP (start of the address)
+// GET /api/assets?ip=192.168.1        — F4: search by IP (start of the address)
+// GET /api/assets?ip=192.168.1.0/24   — every asset inside a subnet (CIDR)
 // GET /api/assets?client_id=2    — a client's assets
 assets.get("/", async (req, res) => {
   const { ip, client_id } = req.query;
   if (typeof ip === "string" && ip.trim()) {
-    res.json(await query("SELECT * FROM search_assets_by_ip($1)", [ip.trim()]));
+    await sendPage(res, req.query, "SELECT * FROM search_assets_by_ip($1) ORDER BY ip_address, id", [ip.trim()]);
     return;
   }
   const clientId = client_id !== undefined ? idParam(client_id) : null;
-  res.json(
-    await query(
-      `SELECT a.*, c.name AS client
-         FROM assets a JOIN clients c ON c.id = a.client_id
-        WHERE $1::int IS NULL OR a.client_id = $1
-        ORDER BY c.name, a.name`,
-      [clientId],
-    ),
+  await sendPage(
+    res,
+    req.query,
+    `SELECT a.*, c.name AS client
+       FROM assets a JOIN clients c ON c.id = a.client_id
+      WHERE $1::int IS NULL OR a.client_id = $1
+      ORDER BY c.name, a.name, a.id`,
+    [clientId],
   );
 });
 

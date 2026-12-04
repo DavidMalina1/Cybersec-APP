@@ -27,7 +27,7 @@ const allowedOrigins = (process.env.FRONTEND_URL ?? "http://localhost:5173")
   .split(",")
   .map((o) => o.trim())
   .filter(Boolean);
-app.use(cors({ origin: allowedOrigins }));
+app.use(cors({ origin: allowedOrigins, exposedHeaders: ["X-Total-Count"] })); // the browser may read the list total
 app.use("/api", requestLimiter());
 app.use(express.json({ limit: "100kb" })); // larger bodies are refused with 413
 

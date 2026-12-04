@@ -1,3 +1,5 @@
+import type { Response } from "express";
+import { z } from "zod";
 import { query } from "./db.js";
 import { HttpError, notFound } from "./errors.js";
 
@@ -48,6 +50,24 @@ export async function getById(table: string, id: number, label: string) {
   const [row] = await query(`SELECT * FROM ${quote(table)} WHERE id = $1`, [id]);
   if (!row) throw notFound(label);
   return row;
+}
+
+// Pagination for the lists: ?limit= (1-1000, default 500) and ?offset= (default 0).
+// The total number of rows goes in the X-Total-Count header, so a client can build page links.
+const pageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(1000).default(500),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+/** Runs an ordered list query one page at a time and sends it, with X-Total-Count. */
+export async function sendPage(res: Response, reqQuery: unknown, sql: string, params: unknown[] = []) {
+  const { limit, offset } = pageSchema.parse(reqQuery);
+  const n = params.length;
+  const [rows, [{ total }]] = await Promise.all([
+    query(`${sql} LIMIT $${n + 1} OFFSET $${n + 2}`, [...params, limit, offset]),
+    query<{ total: number }>(`SELECT count(*) AS total FROM (${sql}) AS t`, params),
+  ]);
+  res.set("X-Total-Count", String(total)).json(rows);
 }
 
 /** Removes undefined fields (Zod leaves them like that when they were not sent). */

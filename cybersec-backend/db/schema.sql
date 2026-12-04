@@ -40,7 +40,7 @@ CREATE TABLE assets (
     id                INTEGER GENERATED ALWAYS AS IDENTITY,
     name              VARCHAR(100) NOT NULL,
     type              VARCHAR(30),
-    ip_address        VARCHAR(45),
+    ip_address        INET,          -- validated by Postgres; allows subnet search (<<=)
     operating_system  VARCHAR(50),
     client_id         INTEGER NOT NULL,
     CONSTRAINT assets_pkey           PRIMARY KEY (id),
@@ -49,7 +49,7 @@ CREATE TABLE assets (
 
 CREATE TABLE incidents (
     id           INTEGER GENERATED ALWAYS AS IDENTITY,
-    occurred_at  TIMESTAMP NOT NULL DEFAULT now(),
+    occurred_at  TIMESTAMPTZ NOT NULL DEFAULT now(),  -- an exact moment, independent of time zones
     type         VARCHAR(50),
     description  TEXT,
     severity     VARCHAR(10),
@@ -89,7 +89,7 @@ CREATE INDEX idx_assets_client          ON assets (client_id);
 CREATE INDEX idx_incidents_asset        ON incidents (asset_id);
 CREATE INDEX idx_incidents_analyst      ON incidents (analyst_id);
 CREATE INDEX idx_detected_vulnerability ON detected_vulnerabilities (vulnerability_id);
-CREATE INDEX idx_assets_ip              ON assets (ip_address);
+CREATE INDEX idx_assets_ip              ON assets USING gist (ip_address inet_ops);  -- subnet search
 CREATE INDEX idx_clients_name_lower     ON clients (lower(name));
 CREATE INDEX idx_incidents_status       ON incidents (status);
 CREATE INDEX idx_incidents_occurred_at  ON incidents (occurred_at);
@@ -133,16 +133,19 @@ RETURNS SETOF public.clients LANGUAGE sql STABLE SET search_path = '' AS $$
     ORDER BY name;
 $$;
 
--- F4: search assets by the beginning of their IP address
+-- F4: search assets by IP: a subnet in CIDR form ("192.168.1.0/24") or the beginning of an address ("192.168.1")
 CREATE OR REPLACE FUNCTION public.search_assets_by_ip(p_ip TEXT)
-RETURNS TABLE (id INTEGER, name VARCHAR, type VARCHAR, ip_address VARCHAR,
+RETURNS TABLE (id INTEGER, name VARCHAR, type VARCHAR, ip_address INET,
                operating_system VARCHAR, client_id INTEGER, client VARCHAR)
 LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT a.id, a.name, a.type, a.ip_address, a.operating_system, a.client_id, c.name
     FROM public.assets a
     JOIN public.clients c ON c.id = a.client_id
-    WHERE a.ip_address LIKE public.escape_like(p_ip) || '%' ESCAPE '\'
-    ORDER BY a.ip_address;
+    WHERE CASE WHEN position('/' IN p_ip) > 0 AND pg_input_is_valid(p_ip, 'cidr')
+               THEN a.ip_address <<= p_ip::cidr                                     -- inside the subnet
+               ELSE host(a.ip_address) LIKE public.escape_like(p_ip) || '%' ESCAPE '\'  -- starts with
+          END
+    ORDER BY a.ip_address;   -- INET sorts numerically: .5 before .80
 $$;
 
 -- F6: change an incident's status
@@ -178,16 +181,22 @@ $$;
 
 -- ============ VIEWS ============
 
+-- The company works in Romania: reports group by Romanian days and months, not UTC ones.
+CREATE OR REPLACE FUNCTION public.local_time(p_moment TIMESTAMPTZ)
+RETURNS TIMESTAMP LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+    SELECT p_moment AT TIME ZONE 'Europe/Bucharest';
+$$;
+
 -- F8: monthly report for the chart
 CREATE OR REPLACE VIEW public.v_monthly_report WITH (security_invoker = true) AS
-SELECT to_char(date_trunc('month', i.occurred_at), 'YYYY-MM')   AS month,
+SELECT to_char(date_trunc('month', public.local_time(i.occurred_at)), 'YYYY-MM') AS month,
        count(*)                                                AS total,
        count(*) FILTER (WHERE i.severity = 'low')              AS low,
        count(*) FILTER (WHERE i.severity = 'medium')           AS medium,
        count(*) FILTER (WHERE i.severity = 'high')             AS high,
        count(*) FILTER (WHERE i.severity = 'critical')         AS critical
 FROM public.incidents i
-GROUP BY date_trunc('month', i.occurred_at)
+GROUP BY date_trunc('month', public.local_time(i.occurred_at))
 ORDER BY month;
 
 -- F5: incidents that are not resolved yet
@@ -221,7 +230,7 @@ JOIN public.assets a  ON a.id = i.asset_id
 JOIN public.clients c ON c.id = a.client_id
 UNION ALL
 SELECT c.id, c.name, a.id, a.name,
-       'vulnerability', dv.detected_on::timestamp,
+       'vulnerability', dv.detected_on::timestamp AT TIME ZONE 'Europe/Bucharest', -- that day, in Romania
        v.cve_code || ': ' || coalesce(v.description, ''),
        'CVSS ' || v.cvss_score, dv.status
 FROM public.detected_vulnerabilities dv
@@ -229,15 +238,17 @@ JOIN public.assets a          ON a.id = dv.asset_id
 JOIN public.clients c         ON c.id = a.client_id
 JOIN public.vulnerabilities v ON v.id = dv.vulnerability_id;
 
--- Risk summary per client
+-- Risk summary per client, in one pass over the data (same numbers as client_risk_score)
 CREATE OR REPLACE VIEW public.v_client_risk WITH (security_invoker = true) AS
 SELECT c.id, c.name, c.tax_id,
-       (SELECT count(*) FROM public.assets a WHERE a.client_id = c.id) AS asset_count,
-       (SELECT count(*) FROM public.detected_vulnerabilities dv
-          JOIN public.assets a ON a.id = dv.asset_id
-         WHERE a.client_id = c.id AND dv.status = 'open')            AS open_vulnerabilities,
-       public.client_risk_score(c.id)                                 AS risk_score
-FROM public.clients c;
+       count(DISTINCT a.id)                                       AS asset_count,
+       count(v.id)                                                AS open_vulnerabilities,
+       coalesce(sum(v.cvss_score), 0)                             AS risk_score
+FROM public.clients c
+LEFT JOIN public.assets a                    ON a.client_id = c.id
+LEFT JOIN public.detected_vulnerabilities dv ON dv.asset_id = a.id AND dv.status = 'open'
+LEFT JOIN public.vulnerabilities v           ON v.id = dv.vulnerability_id
+GROUP BY c.id;
 
 -- ============ ROLES (who may do what) ============
 CREATE TABLE public.user_roles (

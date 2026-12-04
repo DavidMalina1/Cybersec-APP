@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { query } from "../db.js";
-import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
+import { insertRow, updateRow, deleteRow, getById, defined, sendPage } from "../crud.js";
 import { idParam } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { clientSchema } from "../schemas.js";
@@ -10,10 +10,8 @@ export const clients = Router();
 // GET /api/clients?q=gamma   — F4: search by name or tax ID (without q: all clients)
 clients.get("/", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-  const rows = q
-    ? await query("SELECT * FROM search_clients($1)", [q])
-    : await query("SELECT * FROM clients ORDER BY name");
-  res.json(rows);
+  if (q) await sendPage(res, req.query, "SELECT * FROM search_clients($1) ORDER BY name, id", [q]);
+  else await sendPage(res, req.query, "SELECT * FROM clients ORDER BY name, id");
 });
 
 clients.get("/:id", async (req, res) => {

@@ -5,6 +5,16 @@ import { z } from "zod";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).nullish();
+// An exact moment with its time zone, e.g. 2026-11-24T14:30:00.000Z or 2026-11-24T16:30:00+02:00
+// (a time without a zone would be ambiguous: Romanian time? UTC?)
+const momentString = z.iso.datetime({
+  offset: true,
+  error: "Invalid date-time: include the time zone, e.g. 2026-11-24T16:30:00+02:00",
+});
+
+// An IPv4 or IPv6 address of one machine (the database stores it as INET)
+const ipAddress = z.union([z.ipv4(), z.ipv6()], { error: "Invalid IP address (e.g. 192.168.1.10)" });
+
 const dateString = z
   .string()
   .refine((s) => !Number.isNaN(Date.parse(s)), "Invalid date (format: 2026-11-09 or 2026-11-09T14:30)");
@@ -36,13 +46,13 @@ export const vulnerabilitySchema = z.object({
 export const assetSchema = z.object({
   name: text(100),
   type: optionalText(30),
-  ip_address: optionalText(45),
+  ip_address: ipAddress.nullish(),
   operating_system: optionalText(50),
   client_id: z.number().int().positive(),
 });
 
 export const incidentSchema = z.object({
-  occurred_at: dateString.optional(),
+  occurred_at: momentString.optional(),
   type: optionalText(50),
   description: z.string().nullish(),
   severity: z.enum(SEVERITIES).nullish(),

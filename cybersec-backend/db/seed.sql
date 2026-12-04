@@ -36,21 +36,22 @@ INSERT INTO assets (name, type, ip_address, operating_system, client_id) VALUES
 ('Point-of-sale server',   'server',      '10.10.0.2',    'Windows Server 2022', 4),
 ('Online store',           'website',     '91.200.15.33', 'Ubuntu 20.04',        4);
 
+-- Times are Romanian local time (the database stores the exact moment)
 INSERT INTO incidents (occurred_at, type, description, severity, status, asset_id, analyst_id) VALUES
-('2026-07-04 09:15', 'phishing',            'Fake "bank" email opened by an employee',        'medium',   'resolved',    2, 1),
-('2026-07-18 22:40', 'malware',             'Trojan detected by the antivirus',               'high',     'resolved',    6, 3),
-('2026-08-02 03:10', 'DDoS',                'Abnormal traffic, website down for 40 min',      'high',     'resolved',    3, 1),
-('2026-08-15 11:00', 'phishing',            'Phishing campaign targeting the reception desk', 'low',      'resolved',    7, 1),
-('2026-08-27 14:30', 'unauthorized access', 'Repeated RDP login attempts',                    'medium',   'resolved',    4, 2),
-('2026-09-05 02:05', 'ransomware',          'Files encrypted on the ERP server',              'critical', 'resolved',    4, 3),
-('2026-09-19 16:45', 'malware',             'Cryptocurrency mining script',                   'medium',   'resolved',    1, 3),
-('2026-10-01 08:20', 'phishing',            'Malicious link sent to employees on WhatsApp',   'low',      'resolved',    9, 1),
-('2026-10-12 23:55', 'DDoS',                'Attack on the online store during a sale',       'high',     'resolved',   10, 1),
-('2026-10-24 10:10', 'data leak',           'Database exposed to the public internet',        'critical', 'in progress', 7, 2),
-('2026-11-02 07:30', 'unauthorized access', 'Admin account login from another country',       'high',     'in progress', 8, 2),
-('2026-11-05 13:00', 'malware',             'Infected attachment downloaded',                 'medium',   'open',        2, 1),
-('2026-11-07 19:20', 'phishing',            'Fake Microsoft 365 login page',                  'medium',   'open',        6, 1),
-('2026-11-08 04:45', 'DDoS',                'Suspicious traffic to the router',               'low',      'open',        5, NULL);
+('2026-07-04 09:15 Europe/Bucharest', 'phishing',            'Fake "bank" email opened by an employee',        'medium',   'resolved',    2, 1),
+('2026-07-18 22:40 Europe/Bucharest', 'malware',             'Trojan detected by the antivirus',               'high',     'resolved',    6, 3),
+('2026-08-02 03:10 Europe/Bucharest', 'DDoS',                'Abnormal traffic, website down for 40 min',      'high',     'resolved',    3, 1),
+('2026-08-15 11:00 Europe/Bucharest', 'phishing',            'Phishing campaign targeting the reception desk', 'low',      'resolved',    7, 1),
+('2026-08-27 14:30 Europe/Bucharest', 'unauthorized access', 'Repeated RDP login attempts',                    'medium',   'resolved',    4, 2),
+('2026-09-05 02:05 Europe/Bucharest', 'ransomware',          'Files encrypted on the ERP server',              'critical', 'resolved',    4, 3),
+('2026-09-19 16:45 Europe/Bucharest', 'malware',             'Cryptocurrency mining script',                   'medium',   'resolved',    1, 3),
+('2026-10-01 08:20 Europe/Bucharest', 'phishing',            'Malicious link sent to employees on WhatsApp',   'low',      'resolved',    9, 1),
+('2026-10-12 23:55 Europe/Bucharest', 'DDoS',                'Attack on the online store during a sale',       'high',     'resolved',   10, 1),
+('2026-10-24 10:10 Europe/Bucharest', 'data leak',           'Database exposed to the public internet',        'critical', 'in progress', 7, 2),
+('2026-11-02 07:30 Europe/Bucharest', 'unauthorized access', 'Admin account login from another country',       'high',     'in progress', 8, 2),
+('2026-11-05 13:00 Europe/Bucharest', 'malware',             'Infected attachment downloaded',                 'medium',   'open',        2, 1),
+('2026-11-07 19:20 Europe/Bucharest', 'phishing',            'Fake Microsoft 365 login page',                  'medium',   'open',        6, 1),
+('2026-11-08 04:45 Europe/Bucharest', 'DDoS',                'Suspicious traffic to the router',               'low',      'open',        5, NULL);
 
 INSERT INTO detected_vulnerabilities (asset_id, vulnerability_id, detected_on, status) VALUES
 (1, 1, '2026-08-10', 'remediated'),

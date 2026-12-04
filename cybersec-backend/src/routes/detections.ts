@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
-import { insertRow, deleteRow, defined } from "../crud.js";
+import { insertRow, deleteRow, defined, sendPage } from "../crud.js";
 import { idParam } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { detectionSchema, DETECTION_STATUSES } from "../schemas.js";
@@ -17,18 +17,18 @@ detections.get("/", async (req, res) => {
       status: z.enum(DETECTION_STATUSES).optional(),
     })
     .parse(req.query);
-  res.json(
-    await query(
-      `SELECT dv.*, a.name AS asset, c.name AS client, v.cve_code, v.cvss_score
-         FROM detected_vulnerabilities dv
-         JOIN assets a          ON a.id = dv.asset_id
-         JOIN clients c         ON c.id = a.client_id
-         JOIN vulnerabilities v ON v.id = dv.vulnerability_id
-        WHERE ($1::int  IS NULL OR dv.asset_id = $1)
-          AND ($2::text IS NULL OR dv.status = $2)
-        ORDER BY v.cvss_score DESC`,
-      [f.asset_id ?? null, f.status ?? null],
-    ),
+  await sendPage(
+    res,
+    req.query,
+    `SELECT dv.*, a.name AS asset, c.name AS client, v.cve_code, v.cvss_score
+       FROM detected_vulnerabilities dv
+       JOIN assets a          ON a.id = dv.asset_id
+       JOIN clients c         ON c.id = a.client_id
+       JOIN vulnerabilities v ON v.id = dv.vulnerability_id
+      WHERE ($1::int  IS NULL OR dv.asset_id = $1)
+        AND ($2::text IS NULL OR dv.status = $2)
+      ORDER BY v.cvss_score DESC, dv.asset_id, dv.vulnerability_id`,
+    [f.asset_id ?? null, f.status ?? null],
   );
 });
 

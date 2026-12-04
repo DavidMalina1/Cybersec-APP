@@ -1,7 +1,7 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
-import { insertRow, updateRow, deleteRow, defined } from "../crud.js";
+import { insertRow, updateRow, deleteRow, defined, sendPage } from "../crud.js";
 import { HttpError, idParam, notFound } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { incidentSchema, statusSchema, INCIDENT_STATUSES } from "../schemas.js";
@@ -37,15 +37,15 @@ incidents.get("/", async (req, res) => {
       client_id: z.coerce.number().int().positive().optional(),
     })
     .parse(req.query);
-  res.json(
-    await query(
-      `${SELECT_INCIDENT}
-        WHERE ($1::text IS NULL OR i.status = $1)
-          AND ($2::int  IS NULL OR i.analyst_id = $2)
-          AND ($3::int  IS NULL OR c.id = $3)
-        ORDER BY i.occurred_at DESC`,
-      [filters.status ?? null, filters.analyst_id ?? null, filters.client_id ?? null],
-    ),
+  await sendPage(
+    res,
+    req.query,
+    `${SELECT_INCIDENT}
+      WHERE ($1::text IS NULL OR i.status = $1)
+        AND ($2::int  IS NULL OR i.analyst_id = $2)
+        AND ($3::int  IS NULL OR c.id = $3)
+      ORDER BY i.occurred_at DESC, i.id DESC`,
+    [filters.status ?? null, filters.analyst_id ?? null, filters.client_id ?? null],
   );
 });
 
