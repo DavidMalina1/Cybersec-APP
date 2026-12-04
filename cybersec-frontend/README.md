@@ -66,6 +66,7 @@ src/
     Analysts.tsx           "My incidents" (F5)
     Vulnerabilities.tsx    the CVE catalog
     Activity.tsx           admin only: latest changes to all incidents
+    Users.tsx              admin only: logins, their roles, the access log
 ```
 
 ## Commands

@@ -53,6 +53,7 @@ test one).
 | `test/api.test.ts` | validation and error codes, search, risk score, remediation, reports, client history |
 | `test/hardening.test.ts` | security headers, invalid / oversized bodies, rate limits, literal search, function error codes |
 | `test/schema.test.ts` | INET addresses and subnet search, TIMESTAMPTZ times and Romanian months, pagination, the risk view |
+| `test/users.test.ts` | user management: admin only, give / change / remove roles, no self lock-out, the access log |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -81,6 +82,7 @@ db/
     003_incident_audit_log.sql     audit log: incident_events + triggers
     004_harden_functions.sql       literal search (escape_like), error codes for "not found"
     005_inet_timestamptz.sql       INET addresses, TIMESTAMPTZ incident times, faster v_client_risk
+    006_user_role_events.sql       access log: user_role_events + trigger on user_roles
 ```
 
 ## Authentication
@@ -123,7 +125,9 @@ on every request, so a change applies immediately.
 | delete incidents and detections | ✓ | – | – |
 
 A login with no role gets `403` on everything except `GET /api/me`.
-Give roles in the Supabase SQL Editor (the login must exist in *Authentication → Users* first):
+Admins give roles through `/api/users` (the frontend's **Users** page); an admin cannot change or remove their
+own role. The first admin, or a change without the app, is made in the Supabase SQL Editor (the login must
+exist in *Authentication → Users* first):
 
 ```sql
 SELECT set_user_role('admin@example.com', 'admin');
@@ -155,6 +159,10 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | PATCH / DELETE | `/api/incidents/:id` | update / delete | – |
 | GET | `/api/incidents/:id/history` | the incident's audit log (kept after it is deleted) | audit |
 | GET | `/api/audit?limit=100&user=email` | latest changes to all incidents (admin only) | audit |
+| GET | `/api/users` | every login with its role and linked analyst (admin only) | users |
+| PUT | `/api/users/:id/role` | give or change a role: `{"role":"admin"}` or `{"role":"analyst","analyst_id":2}` (admin only) | users |
+| DELETE | `/api/users/:id/role` | remove access; the login stays (admin only) | users |
+| GET | `/api/users/events?limit=100` | the access log: who gave or removed which role (admin only) | users |
 | GET | `/api/detections?asset_id=7&status=open` | detected vulnerabilities | 3 |
 | POST | `/api/detections` | record a scan result | 3 |
 | PATCH | `/api/detections/:assetId/:vulnerabilityId/remediate` | mark as remediated | 6 |
@@ -212,6 +220,10 @@ fields are stored, as `{"field": {"old": …, "new": …}}`; a created or delete
 - Changes made outside the API (SQL Editor, `seed.sql`) are logged too, with no user.
 - The log is **append-only**: a trigger refuses `UPDATE` and `DELETE` on it. Entries are kept after the
   incident is deleted, including when it is removed through its asset or client.
+
+Role changes are logged the same way, in `user_role_events` (trigger `trg_user_roles_audit`): who gave,
+changed or removed which role for which login, with the old and new role. Also append-only, and kept
+after the login is deleted.
 
 ## Security
 

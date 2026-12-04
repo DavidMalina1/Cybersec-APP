@@ -23,6 +23,7 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
   (`192.168.1.0/24`)
 - **"My incidents"**: the open incidents assigned to each analyst
 - **Audit log**: the full history of every incident (who changed what, and when), plus an admin **Activity** page
+- **User management** (admins): give a login a role, change it or remove access, with an access log
 
 ## Security
 
@@ -37,7 +38,7 @@ As a security product, the app protects its own data:
 | Connection | TLS to Postgres with the server certificate verified against Supabase's root CA |
 | Browser | CORS restricted to the frontend's address; security headers (helmet) |
 | Abuse | Rate limits: requests per IP, and changes per logged-in user; request bodies capped at 100 kB |
-| Audit | Every incident change logged by a database trigger with the user who made it; the log is append-only |
+| Audit | Every incident change and every role change logged by a database trigger with the user who made it; both logs are append-only |
 | Input | Zod validation mirroring the database constraints; all SQL parameterized; search input escaped for `LIKE` |
 
 ## Tech stack
@@ -132,20 +133,22 @@ Open <http://localhost:5173> and log in.
 | Report incidents, record scan results, mark remediated | ✓ | ✓ |
 | Change an incident's details or status | any | only their own |
 | Manage clients, assets, analysts, CVEs; delete records | ✓ | – |
+| Manage users and their roles | ✓ | – |
 
-Give an analyst access (their login must exist in Supabase first; `2` is their id in `analysts`):
+Create the login in Supabase (*Authentication → Users*), then give it a role on the app's **Users** page.
+An admin cannot change their own role, so nobody locks themselves out. The very first admin is set in SQL:
 
 ```sql
-SELECT set_user_role('maria.ionescu@cybersec.ro', 'analyst', 2);
+SELECT set_user_role('you@example.com', 'admin');
 ```
 
 A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-94 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
-rate limits and security headers, validation and error codes, search, pagination, time zones, the risk
-score and the reports. They start their own throwaway PostgreSQL, so they
+109 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+rate limits and security headers, validation and error codes, search, pagination, time zones, user
+management, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
 ```bash

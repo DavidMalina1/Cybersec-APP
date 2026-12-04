@@ -12,6 +12,7 @@ const MENU = [
   { to: '/analysts', label: 'Analysts' },
   { to: '/vulnerabilities', label: 'CVE catalog' },
   { to: '/activity', label: 'Activity', adminOnly: true },
+  { to: '/users', label: 'Users', adminOnly: true },
 ]
 
 export function Layout() {

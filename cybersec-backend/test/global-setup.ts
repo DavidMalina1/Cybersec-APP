@@ -26,7 +26,8 @@ const SUPABASE_STUB = `
   CREATE ROLE anon NOLOGIN;
   CREATE ROLE authenticated NOLOGIN;
   CREATE SCHEMA auth;
-  CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT);
+  CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT,
+                           created_at TIMESTAMPTZ DEFAULT now(), last_sign_in_at TIMESTAMPTZ);
 `;
 
 export default async function setup(project: TestProject) {

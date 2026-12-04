@@ -5,6 +5,7 @@
 import type {
   Analyst, Asset, Client, ClientRisk, Detection, HistoryEvent, Incident,
   AuditEntry, IncidentEvent, IncidentStatus, Me, MonthlyReport, Vulnerability,
+  Role, RoleEvent, UserAccount,
 } from './types'
 import { supabase } from '../lib/supabase'
 
@@ -104,6 +105,13 @@ export const api = {
   },
   audit: {
     list: (f: { limit?: number; user?: string } = {}) => request<AuditEntry[]>('GET', '/audit' + qs(f)),
+  },
+  users: {
+    list: () => request<UserAccount[]>('GET', '/users'),
+    events: (limit = 100) => request<RoleEvent[]>('GET', '/users/events' + qs({ limit })),
+    setRole: (id: string, role: Role, analyst_id?: number) =>
+      request<UserAccount>('PUT', `/users/${id}/role`, role === 'analyst' ? { role, analyst_id } : { role }),
+    removeRole: (id: string) => request<void>('DELETE', `/users/${id}/role`),
   },
   detections: {
     create: (data: { asset_id: number; vulnerability_id: number; detected_on?: string }) =>
