@@ -1,0 +1,43 @@
+# Render Blueprint: the whole app as ONE web service (https://render.com/docs/blueprint-spec).
+# The backend serves the API under /api and the built React frontend for every other address.
+# Database and logins stay on Supabase. Render redeploys on every push to main.
+#
+# Use: Render -> New -> Blueprint -> pick this repository. Render then asks for the values
+# marked "sync: false" (they are never stored in the repository). See README.md -> Deploy.
+
+services:
+  - type: web
+    name: cybersec-app
+    runtime: node
+    region: frankfurt          # next to the Supabase database (eu-central-1, Frankfurt)
+    plan: free                 # sleeps after 15 min without visitors; "starter" stays awake
+    autoDeploy: true
+    # --include=dev: NODE_ENV=production would otherwise skip the build tools (TypeScript, Vite)
+    buildCommand: >-
+      cd cybersec-frontend && npm ci --include=dev && npm run build &&
+      cd ../cybersec-backend && npm ci --include=dev && npm run build
+    startCommand: cd cybersec-backend && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_FRONTEND        # the backend also serves cybersec-frontend/dist
+        value: "true"
+      - key: TRUST_PROXY           # Render's proxy is in front: rate limits must see the visitor's IP
+        value: "1"
+
+      # --- Asked for when the Blueprint is created ---
+      - key: DATABASE_URL          # SECRET. Supabase -> Connect -> Session pooler URI, with the password
+        sync: false
+      - key: SUPABASE_URL          # https://<project-ref>.supabase.co
+        sync: false
+      - key: VITE_SUPABASE_URL     # the same URL, built into the frontend
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY   # public by design (login only); Supabase -> Project Settings -> API
+        sync: false
+      - key: FRONTEND_URL          # this service's own address, e.g. https://cybersec-app.onrender.com
+        sync: false
+      - key: NVD_API_KEY           # optional: a free NVD key for more CVE lookups; leave empty if you have none
+        sync: false

@@ -24,7 +24,9 @@ You need **Node.js 20+** ([nodejs.org](https://nodejs.org)).
    ```
 6. Open <http://localhost:3000/api/health> in the browser. You should see `{"status":"ok","database":"connected"}`.
 
-For production: `npm run build`, then `npm start`.
+For production: `npm run build`, then `npm start`. With `SERVE_FRONTEND=true` the server also serves the
+built frontend (`../cybersec-frontend/dist`, or `FRONTEND_DIST`), so the whole app runs at one address;
+that is how it is deployed (see the root README, *Deploy*).
 
 > `.env` contains the database password. Never push it to GitHub (it is already in `.gitignore`).
 
@@ -56,6 +58,7 @@ test one).
 | `test/users.test.ts` | user management: admin only, give / change / remove roles, no self lock-out, the access log |
 | `test/nvd.test.ts` | NVD import against a fake NVD: score choice, long descriptions, unknown / unscored / rejected CVEs, NVD rate limit and outages |
 | `test/workload.test.ts` | deadlines by severity, overdue, my work, team workload |
+| `test/frontend.test.ts` | production mode: serving the built frontend, caching, CSP, /api untouched |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
