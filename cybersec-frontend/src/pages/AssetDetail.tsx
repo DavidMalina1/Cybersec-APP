@@ -6,7 +6,7 @@ import { useApi } from '../hooks/useApi'
 import { AssetForm } from '../components/AssetForm'
 import { CvssBadge, Empty, ErrorMessage, Field, Loading, Modal, StatusBadge } from '../components/ui'
 import { useToast } from '../components/Toast'
-import { formatDate } from '../utils'
+import { formatDate, localToday } from '../utils'
 
 // An asset's page: the vulnerabilities found by scans (F3) and their remediation (F6).
 
@@ -34,9 +34,14 @@ export function AssetDetail() {
 
   async function remove() {
     if (!asset.data || !confirm(`Delete the asset "${asset.data.name}"?`)) return
-    await api.assets.remove(id)
-    toast('Asset deleted')
-    navigate(`/clients/${asset.data.client_id}`)
+    setError(null)
+    try {
+      await api.assets.remove(id)
+      toast('Asset deleted')
+      navigate(`/clients/${asset.data.client_id}`)
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
   if (asset.loading) return <Loading />
@@ -64,6 +69,7 @@ export function AssetDetail() {
           <button className="btn btn-danger" onClick={remove}>Delete</button>
         </div>
       </div>
+      <ErrorMessage message={error} />
 
       <section className="card">
         <div className="page-header" style={{ marginBottom: 8 }}>
@@ -75,7 +81,7 @@ export function AssetDetail() {
           </div>
           <button className="btn btn-primary btn-sm" onClick={() => setDialog('scan')}>+ Record scan result</button>
         </div>
-        <ErrorMessage message={vulns.error ?? error} />
+        <ErrorMessage message={vulns.error} />
         {vulns.loading && !vulns.data ? <Loading /> : !vulns.data?.length ? <Empty>No vulnerabilities found on this asset.</Empty> : (
           <div className="table-wrap">
             <table>
@@ -127,7 +133,7 @@ function ScanForm({ assetId, options, onSaved, onCancel }: {
   onSaved: () => void
   onCancel: () => void
 }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localToday()
   const [vulnerabilityId, setVulnerabilityId] = useState('')
   const [date, setDate] = useState(today)
   const [error, setError] = useState<string | null>(null)
