@@ -4,7 +4,7 @@
 
 import type {
   Analyst, Asset, Client, ClientRisk, Detection, HistoryEvent, Incident,
-  AuditEntry, IncidentEvent, IncidentStatus, Me, MonthlyReport, Vulnerability,
+  AuditEntry, IncidentEvent, IncidentStatus, Me, MonthlyReport, MyWork, Vulnerability, WorkloadRow,
   Role, RoleEvent, UserAccount,
 } from './types'
 import { supabase } from '../lib/supabase'
@@ -127,5 +127,7 @@ export const api = {
     monthly: () => request<MonthlyReport[]>('GET', '/reports/monthly'),
     risk: () => request<ClientRisk[]>('GET', '/reports/risk'),
     openIncidents: () => request<Incident[]>('GET', '/reports/open-incidents'),
+    myWork: () => request<MyWork>('GET', '/reports/my-work'),
+    workload: () => request<WorkloadRow[]>('GET', '/reports/workload'),
   },
 }

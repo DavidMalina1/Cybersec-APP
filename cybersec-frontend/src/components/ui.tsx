@@ -2,6 +2,9 @@
 
 import { useEffect, type ReactNode } from 'react'
 import type { DetectionStatus, IncidentStatus, Severity } from '../api/types'
+import { describeDeadline } from '../lib/deadline'
+import { useNow } from '../hooks/useApi'
+import { formatInstant } from '../utils'
 
 export function Loading() {
   return <div className="loading">Loading…</div>
@@ -80,4 +83,13 @@ export function Field({ label, children, full }: { label: string; children: Reac
       {children}
     </div>
   )
+}
+
+/** An incident's deadline: "overdue by 3 days" (red), "due in 5 h" (orange), "due in 3 days". The exact time on hover. */
+export function DeadlineBadge({ dueAt, status }: { dueAt: string; status: string }) {
+  const now = useNow()
+  const d = describeDeadline(dueAt, status, now)
+  if (!d) return <span className="muted">–</span>
+  const cls = d.tone === 'bad' ? 'badge-bad' : d.tone === 'warn' ? 'badge-warn' : 'badge-neutral'
+  return <span className={`badge ${cls}`} title={`Deadline: ${formatInstant(dueAt)}`}>{d.tone === 'bad' ? '! ' : ''}{d.label}</span>
 }

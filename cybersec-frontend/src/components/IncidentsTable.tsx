@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { INCIDENT_STATUSES, type Incident, type IncidentStatus } from '../api/types'
 import { formatDate } from '../utils'
-import { Empty, ErrorMessage, Modal, SeverityBadge } from './ui'
+import { DeadlineBadge, Empty, ErrorMessage, Modal, SeverityBadge } from './ui'
 import { IncidentHistory } from './IncidentHistory'
 import { useToast } from './Toast'
 import { usePermissions } from '../auth/AuthContext'
@@ -48,7 +48,7 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
           <thead>
             <tr>
               <th>#</th><th>Date</th><th>Client / asset</th><th>Type</th><th>Description</th>
-              <th>Severity</th>{!hideAnalyst && <th>Analyst</th>}<th>Status</th><th />
+              <th>Severity</th><th>Deadline</th>{!hideAnalyst && <th>Analyst</th>}<th>Status</th><th />
             </tr>
           </thead>
           <tbody>
@@ -65,6 +65,7 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
                 <td>{i.type ?? '–'}</td>
                 <td style={{ maxWidth: 280 }}>{i.description ?? '–'}</td>
                 <td><SeverityBadge value={i.severity} /></td>
+                <td style={{ whiteSpace: 'nowrap' }}><DeadlineBadge dueAt={i.due_at} status={i.status} /></td>
                 {!hideAnalyst && <td>{i.analyst ?? <span className="muted">unassigned</span>}</td>}
                 <td>
                   <select value={i.status} disabled={saving === i.id || !canEditIncident(i)} aria-label={`Status of incident ${i.id}`}

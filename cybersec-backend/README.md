@@ -55,6 +55,7 @@ test one).
 | `test/schema.test.ts` | INET addresses and subnet search, TIMESTAMPTZ times and Romanian months, pagination, the risk view |
 | `test/users.test.ts` | user management: admin only, give / change / remove roles, no self lock-out, the access log |
 | `test/nvd.test.ts` | NVD import against a fake NVD: score choice, long descriptions, unknown / unscored / rejected CVEs, NVD rate limit and outages |
+| `test/workload.test.ts` | deadlines by severity, overdue, my work, team workload |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -84,6 +85,7 @@ db/
     004_harden_functions.sql       literal search (escape_like), error codes for "not found"
     005_inet_timestamptz.sql       INET addresses, TIMESTAMPTZ incident times, faster v_client_risk
     006_user_role_events.sql       access log: user_role_events + trigger on user_roles
+    007_incident_deadlines.sql     deadlines by severity: incident_sla, incident_due_at
 ```
 
 ## Authentication
@@ -171,7 +173,9 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | DELETE | `/api/detections/:assetId/:vulnerabilityId` | delete a detection | – |
 | GET | `/api/reports/monthly` | incidents per month and severity (chart) | 8 |
 | GET | `/api/reports/risk` | clients ranked by risk | proc. |
-| GET | `/api/reports/open-incidents` | every unresolved incident | 5 |
+| GET | `/api/reports/open-incidents` | every unresolved incident, the most urgent deadline first | 5 |
+| GET | `/api/reports/my-work` | the logged-in analyst's counts and unresolved incidents (404 if not an analyst) | SLA |
+| GET | `/api/reports/workload` | per analyst (+ unassigned): open, in progress, overdue, due in 24 h, resolved in 30 days | SLA |
 
 ### Lists and pagination
 
@@ -209,6 +213,19 @@ curl -X POST http://localhost:3000/api/incidents \
 | 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |
 
 Every error has the shape `{"error": "message", "details": [...]}`.
+
+## Deadlines (SLA)
+
+Every incident must be resolved within a time set by its severity, counted from when it occurred
+(`db/migrations/007_incident_deadlines.sql`):
+
+| critical | high | medium (or none) | low |
+|---|---|---|---|
+| 4 hours | 24 hours | 72 hours | 168 hours (7 days) |
+
+The deadline is computed when read (`incident_due_at`), so changing the severity moves it. Incident lists
+include `due_at` and `overdue` (past the deadline and not resolved). "Resolved in the last 30 days"
+comes from the audit log: an incident someone set to `resolved` in that time.
 
 ## CVE import from the NVD
 

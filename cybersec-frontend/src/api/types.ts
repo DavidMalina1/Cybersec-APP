@@ -55,6 +55,29 @@ export interface Incident {
   client_id: number
   client: string
   analyst: string | null
+  due_at: string     // the deadline set by the severity: critical 4 h, high 24 h, medium 3 days, low 7 days
+  overdue: boolean   // past the deadline and not resolved
+}
+
+export interface WorkCounts {
+  open: number
+  in_progress: number
+  overdue: number
+  due_soon: number      // deadline within the next 24 hours
+  resolved_30d: number  // set to resolved in the last 30 days
+}
+
+/** GET /api/reports/my-work: the logged-in analyst's own incidents */
+export interface MyWork {
+  analyst_id: number
+  counts: WorkCounts
+  queue: Incident[]     // unresolved, the most urgent deadline first
+}
+
+/** GET /api/reports/workload: one row per analyst; analyst_id null = unassigned incidents */
+export interface WorkloadRow extends WorkCounts {
+  analyst_id: number | null
+  analyst: string | null
 }
 
 /** A vulnerability found on an asset (the link table + the CVE details). */
