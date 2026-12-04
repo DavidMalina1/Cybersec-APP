@@ -31,6 +31,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(err.status).json({ error: err.message });
     return;
   }
+  // The request body itself is broken: invalid JSON (400) or too large (413)
+  if (err?.type === "entity.parse.failed") {
+    res.status(400).json({ error: "The request body is not valid JSON" });
+    return;
+  }
+  if (err?.type === "entity.too.large") {
+    res.status(413).json({ error: "The request body is too large" });
+    return;
+  }
   if (err instanceof ZodError) {
     res.status(400).json({
       error: "Invalid data",
@@ -38,10 +47,14 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     });
     return;
   }
-  // Errors raised by our PL/pgSQL functions (RAISE EXCEPTION) have the code P0001.
+  // Errors raised by our PL/pgSQL functions (RAISE EXCEPTION): "does not exist" uses the
+  // no_data_found code (P0002) -> 404; every other rule they enforce keeps the default P0001 -> 400.
+  if (err?.code === "P0002") {
+    res.status(404).json({ error: err.message });
+    return;
+  }
   if (err?.code === "P0001") {
-    const status = /does not exist/.test(err.message) ? 404 : 400;
-    res.status(status).json({ error: err.message });
+    res.status(400).json({ error: err.message });
     return;
   }
   // Foreign key: on INSERT/UPDATE the referenced row is missing (400); on DELETE the row is still in use (409).
