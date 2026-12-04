@@ -3,11 +3,19 @@
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
- * "2026-11-05 13:00:00" → "5 Nov 2026, 13:00".
- * We read the text directly (not with new Date) so the browser's time zone cannot shift the hour.
+ * Shows a date or a moment:
+ *  - an exact moment with a time zone ("2026-11-05T11:00:00.000Z", how incident times arrive)
+ *    is shown in the browser's time zone: "5 Nov 2026, 13:00" in Romania;
+ *  - a plain date ("2026-11-05", e.g. a detection date) is shown as it is, never shifted.
  */
 export function formatDate(value: string | null | undefined, withTime = true): string {
   if (!value) return '–'
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(value)) {
+    const d = new Date(value)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const date = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+    return withTime && (d.getHours() || d.getMinutes()) ? `${date}, ${pad(d.getHours())}:${pad(d.getMinutes())}` : date
+  }
   const m = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/)
   if (!m) return value
   const [, year, month, day, hour, min] = m

@@ -19,7 +19,8 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
 - **Dashboard**: incidents per month by severity (chart), unresolved incidents, and a
   **risk ranking** of clients (sum of the CVSS scores of their open vulnerabilities)
 - **Client history**: every incident and vulnerability on a client's assets, in one timeline
-- **Search**: clients by name or tax ID, assets by the start of their IP address
+- **Search**: clients by name or tax ID, assets by the start of their IP address or by a whole subnet
+  (`192.168.1.0/24`)
 - **"My incidents"**: the open incidents assigned to each analyst
 - **Audit log**: the full history of every incident (who changed what, and when), plus an admin **Activity** page
 
@@ -78,6 +79,8 @@ clients ──< assets ──< incidents >── analysts ──── user_role
   `search_clients`, `search_assets_by_ip`, `analyst_incidents`, `set_user_role`
 - **Triggers:** `trg_incidents_audit` (writes the audit log), `trg_incident_events_append_only` (protects it)
 - **Views:** `v_monthly_report`, `v_open_incidents`, `v_client_history`, `v_client_risk`
+- **Types:** IP addresses are `INET` (validated, sorted numerically, subnet search with a GiST index);
+  incident times are `TIMESTAMPTZ` (exact moments; reports group them by Romanian months)
 
 ## Getting started
 
@@ -140,8 +143,9 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-79 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
-rate limits and security headers, validation and error codes, search, the risk score and the reports. They start their own throwaway PostgreSQL, so they
+94 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+rate limits and security headers, validation and error codes, search, pagination, time zones, the risk
+score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
 ```bash

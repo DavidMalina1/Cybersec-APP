@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { query } from "../db.js";
-import { insertRow, updateRow, deleteRow, getById, defined } from "../crud.js";
+import { insertRow, updateRow, deleteRow, getById, defined, sendPage } from "../crud.js";
 import { idParam } from "../errors.js";
 import { adminOnly } from "../auth.js";
 import { vulnerabilitySchema } from "../schemas.js";
@@ -8,8 +8,8 @@ import { vulnerabilitySchema } from "../schemas.js";
 // The catalog of known vulnerabilities (CVEs), independent of clients.
 export const vulnerabilities = Router();
 
-vulnerabilities.get("/", async (_req, res) => {
-  res.json(await query("SELECT * FROM vulnerabilities ORDER BY cvss_score DESC, cve_code"));
+vulnerabilities.get("/", async (req, res) => {
+  await sendPage(res, req.query, "SELECT * FROM vulnerabilities ORDER BY cvss_score DESC, cve_code");
 });
 
 vulnerabilities.get("/:id", async (req, res) => {

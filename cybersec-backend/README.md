@@ -52,6 +52,7 @@ test one).
 | `test/roles.test.ts` | what admins and analysts may change, incl. "only incidents assigned to you" |
 | `test/api.test.ts` | validation and error codes, search, risk score, remediation, reports, client history |
 | `test/hardening.test.ts` | security headers, invalid / oversized bodies, rate limits, literal search, function error codes |
+| `test/schema.test.ts` | INET addresses and subnet search, TIMESTAMPTZ times and Romanian months, pagination, the risk view |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -79,6 +80,7 @@ db/
     002_user_roles.sql             roles: admin / analyst (user_roles + set_user_role)
     003_incident_audit_log.sql     audit log: incident_events + triggers
     004_harden_functions.sql       literal search (escape_like), error codes for "not found"
+    005_inet_timestamptz.sql       INET addresses, TIMESTAMPTZ incident times, faster v_client_risk
 ```
 
 ## Authentication
@@ -139,7 +141,7 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | GET | `/api/clients/:id/history` | the client's incidents + vulnerabilities | 7 |
 | GET | `/api/clients/:id/risk` | risk score (the `client_risk_score` function) | proc. |
 | POST / PATCH / DELETE | `/api/clients`, `/api/clients/:id` | create / update / delete | 1 |
-| GET | `/api/assets?ip=192.168&client_id=2` | list assets / search by IP | 4 |
+| GET | `/api/assets?ip=192.168&client_id=2` | list assets / search by IP start or subnet (`ip=10.0.0.0/8`) | 4 |
 | GET | `/api/assets/:id/vulnerabilities` | vulnerabilities found on the asset | 3 |
 | POST / PATCH / DELETE | `/api/assets`, `/api/assets/:id` | create / update / delete | 1 |
 | GET | `/api/analysts`, `/api/analysts/:id` | analysts | – |
@@ -160,6 +162,18 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | GET | `/api/reports/monthly` | incidents per month and severity (chart) | 8 |
 | GET | `/api/reports/risk` | clients ranked by risk | proc. |
 | GET | `/api/reports/open-incidents` | every unresolved incident | 5 |
+
+### Lists and pagination
+
+The lists of clients, assets, vulnerabilities, incidents and detections take `?limit=` (1–1000, default 500)
+and `?offset=`; the total number of matching rows is in the `X-Total-Count` response header.
+
+### Formats
+
+- `ip_address`: an IPv4 or IPv6 address (`192.168.1.10`, `2001:db8::1`), stored as `INET`.
+- `occurred_at`: an ISO date-time **with a time zone** (`2026-11-24T16:30:00+02:00` or `…Z`); it is
+  stored as an exact moment (`TIMESTAMPTZ`) and returned in UTC (`2026-11-24T14:30:00.000Z`). A time
+  without a zone is refused, since it would be ambiguous. Monthly reports count months in Romanian time.
 
 Allowed values: severity `low` · `medium` · `high` · `critical`; incident status `open` · `in progress` · `resolved`;
 detection status `open` · `remediated`.

@@ -106,7 +106,8 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
         ...emptyToNull(form),
         asset_id: Number(form.asset_id),
         analyst_id: form.analyst_id ? Number(form.analyst_id) : null,
-        occurred_at: form.occurred_at.replace('T', ' '),
+        // The form's time is the user's local time; send the exact moment, with its time zone
+        occurred_at: new Date(form.occurred_at).toISOString(),
       })
       onSaved()
     } catch (err) {
