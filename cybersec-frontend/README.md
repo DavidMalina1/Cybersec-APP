@@ -6,12 +6,20 @@ It talks to the Express backend through the API at `http://localhost:3000/api`.
 ## Getting started
 
 1. Start the **backend** first (in another terminal): `npm run dev` in the `cybersec-backend` folder.
-2. In this folder:
+2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and publishable key
+   (Supabase → *Project Settings → API*).
+3. In this folder:
    ```bash
    npm install
    npm run dev
    ```
-3. Open <http://localhost:5173>.
+4. Open <http://localhost:5173> and log in.
+
+## Logging in
+
+The app uses **Supabase Auth** (email + password). There is no public sign-up: an administrator creates
+the accounts in Supabase → *Authentication → Users → Add user*. After login, every request to the backend
+carries the user's access token (`Authorization: Bearer …`); if the backend answers 401, the app logs out.
 
 Keep both terminal windows open: one for the backend (port 3000) and one for the frontend (port 5173).
 
@@ -23,6 +31,11 @@ src/
   App.tsx                  the routes: which page shows at which address
   index.css                the styles (colors are variables in :root)
   utils.ts                 date formatting, cleaning up form values
+  lib/
+    supabase.ts            the Supabase client (used only for login/logout)
+  auth/
+    AuthContext.ts         useAuth(): the current session + signOut
+    AuthProvider.tsx       keeps track of the logged-in user
   api/
     types.ts               the shape of the data coming from the backend
     client.ts              every request to the backend (one function per endpoint)
@@ -37,6 +50,7 @@ src/
     AssetForm.tsx          create/edit an asset (F1)
     IncidentsTable.tsx     incidents table with status change (F6)
   pages/
+    Login.tsx              the login form
     Dashboard.tsx          key numbers, chart, risk ranking
     Clients.tsx            list + search (F4) + CRUD (F1)
     ClientDetail.tsx       assets, risk score, history (F7)

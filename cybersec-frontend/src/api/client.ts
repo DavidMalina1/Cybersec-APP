@@ -6,6 +6,7 @@ import type {
   Analyst, Asset, Client, ClientRisk, Detection, HistoryEvent, Incident,
   IncidentStatus, MonthlyReport, Vulnerability,
 } from './types'
+import { supabase } from '../lib/supabase'
 
 /** An error carrying the backend's message (e.g. "A record with this unique value already exists"). */
 export class ApiError extends Error {
@@ -23,11 +24,21 @@ const BASE = '/api' // Vite forwards /api to http://localhost:3000 (see vite.con
  * <T> is a generic type: the caller says what shape of data it expects.
  */
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // The logged-in user's access token proves to the backend who is calling.
+  // getSession() returns the saved token and refreshes it first if it has expired.
+  const { data: { session } } = await supabase.auth.getSession()
+  const headers: Record<string, string> = {}
+  if (session) headers.Authorization = `Bearer ${session.access_token}`
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
   const res = await fetch(BASE + path, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+
+  // The backend no longer accepts the session (expired, revoked): back to the login page
+  if (res.status === 401) await supabase.auth.signOut()
 
   if (res.status === 204) return undefined as T // successful DELETE: no content
 
