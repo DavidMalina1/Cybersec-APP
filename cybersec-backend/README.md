@@ -54,6 +54,7 @@ test one).
 | `test/hardening.test.ts` | security headers, invalid / oversized bodies, rate limits, literal search, function error codes |
 | `test/schema.test.ts` | INET addresses and subnet search, TIMESTAMPTZ times and Romanian months, pagination, the risk view |
 | `test/users.test.ts` | user management: admin only, give / change / remove roles, no self lock-out, the access log |
+| `test/nvd.test.ts` | NVD import against a fake NVD: score choice, long descriptions, unknown / unscored / rejected CVEs, NVD rate limit and outages |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -153,6 +154,7 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | POST / PATCH / DELETE | `/api/analysts`, `/api/analysts/:id` | manage analysts | – |
 | GET | `/api/vulnerabilities` | the CVE catalog | – |
 | POST / PATCH / DELETE | `/api/vulnerabilities`, `/api/vulnerabilities/:id` | manage the catalog | – |
+| POST | `/api/vulnerabilities/import` | `{"cve_code":"CVE-2024-6387"}`: add a CVE from the NVD (201), or refresh it (200) (admin only) | NVD |
 | GET | `/api/incidents?status=open&analyst_id=1&client_id=3` | incidents, with filters | 5 |
 | POST | `/api/incidents` | report an incident | 2 |
 | PATCH | `/api/incidents/:id/status` | change status (`{"status":"resolved"}`) | 6 |
@@ -207,6 +209,20 @@ curl -X POST http://localhost:3000/api/incidents \
 | 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |
 
 Every error has the shape `{"error": "message", "details": [...]}`.
+
+## CVE import from the NVD
+
+`POST /api/vulnerabilities/import` looks the CVE up in NIST's National Vulnerability Database (API 2.0,
+`src/nvd.ts`) and stores its English description and CVSS base score:
+
+- **Score:** NVD's own (Primary) score, CVSS **v3.1** first, then v3.0, v4.0, v2. The answer says which
+  version was used (`cvss_version`).
+- **Description:** shortened to 200 characters (the column's size); the full text is one click away on NVD.
+- A CVE already in the catalog is **updated** (200), never duplicated.
+- Errors: not in the NVD → 404; still being analysed (no score) or rejected → 422; NVD's rate limit → 503;
+  NVD down or not answering within 15 s → 502.
+- Without an API key NVD allows about 5 lookups per 30 seconds. For more, request a free key and set
+  `NVD_API_KEY` in `.env`. Only the CVE code is sent to NVD.
 
 ## Audit log
 

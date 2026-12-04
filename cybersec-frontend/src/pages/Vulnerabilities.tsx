@@ -12,6 +12,7 @@ import { usePermissions } from '../auth/AuthContext'
 export function Vulnerabilities() {
   const { data, loading, error, reload } = useApi(() => api.vulnerabilities.list())
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const toast = useToast()
   const { isAdmin } = usePermissions()
@@ -36,7 +37,12 @@ export function Vulnerabilities() {
           <h1>CVE catalog</h1>
           <div className="subtitle">Known public vulnerabilities and their CVSS score (0–10)</div>
         </div>
-        {isAdmin && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add CVE</button>}
+        {isAdmin && (
+          <div className="actions">
+            <button className="btn" onClick={() => setAdding(true)}>+ Add by hand</button>
+            <button className="btn btn-primary" onClick={() => setImporting(true)}>Import from NVD</button>
+          </div>
+        )}
       </div>
 
       <section className="card">
@@ -47,7 +53,7 @@ export function Vulnerabilities() {
             <tbody>
               {data?.map((v) => (
                 <tr key={v.id}>
-                  <td className="mono">
+                  <td className="mono" style={{ whiteSpace: 'nowrap' }}>
                     <a href={`https://nvd.nist.gov/vuln/detail/${v.cve_code}`} target="_blank" rel="noreferrer">{v.cve_code}</a>
                   </td>
                   <td>{v.description ?? '–'}</td>
@@ -59,6 +65,13 @@ export function Vulnerabilities() {
           </table>
         )}
       </section>
+
+      {importing && (
+        <Modal title="Import a CVE from the NVD" onClose={() => setImporting(false)}>
+          <ImportForm onCancel={() => setImporting(false)}
+                      onSaved={(message) => { toast(message); setImporting(false); reload() }} />
+        </Modal>
+      )}
 
       {adding && (
         <Modal title="New CVE" onClose={() => setAdding(false)}>
@@ -100,6 +113,45 @@ function CveForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => v
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn btn-primary">Save</button>
+      </div>
+    </form>
+  )
+}
+
+// Looks the CVE up in the National Vulnerability Database: the score and description are filled in for you.
+function ImportForm({ onSaved, onCancel }: { onSaved: (message: string) => void; onCancel: () => void }) {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const v = await api.vulnerabilities.importFromNvd(code)
+      onSaved(`${v.cve_code} ${v.imported === 'added' ? 'added' : 'updated'}: CVSS ${v.cvss_score} (v${v.cvss_version})`)
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <div className="full"><ErrorMessage message={error} /></div>
+      <Field label="CVE code *" full>
+        <input value={code} onChange={(e) => setCode(e.target.value)} required maxLength={20}
+               pattern="[Cc][Vv][Ee]-\d{4}-\d{4,}" title="For example CVE-2021-44228"
+               placeholder="CVE-2021-44228" className="mono" autoFocus />
+      </Field>
+      <div className="full muted" style={{ fontSize: '0.85rem' }}>
+        The CVSS score (v3.1 when NVD has one) and the description are taken from the NVD.
+        A CVE already in the catalog is updated.
+      </div>
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Looking it up…' : 'Import'}</button>
       </div>
     </form>
   )

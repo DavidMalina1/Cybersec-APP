@@ -64,7 +64,7 @@ src/
     AssetDetail.tsx        scan results (F3) + remediation (F6)
     Incidents.tsx          report (F2), filters (F5), status (F6)
     Analysts.tsx           "My incidents" (F5)
-    Vulnerabilities.tsx    the CVE catalog
+    Vulnerabilities.tsx    the CVE catalog, with "Import from NVD"
     Activity.tsx           admin only: latest changes to all incidents
     Users.tsx              admin only: logins, their roles, the access log
 ```

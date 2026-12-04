@@ -13,6 +13,8 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
 ## Features
 
 - **Clients, assets, analysts and a CVE catalog**: create, edit, delete, with validation on both sides
+- **CVE import from the NVD**: type a CVE code and its CVSS score and description are fetched from NIST's
+  National Vulnerability Database
 - **Scan results**: record which CVEs were found on an asset, then mark them as remediated
 - **Incidents**: report phishing, malware, ransomware, DDoS, data leaks…, set the severity, assign an
   analyst and move them through `open → in progress → resolved`
@@ -146,9 +148,9 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-109 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+116 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
 rate limits and security headers, validation and error codes, search, pagination, time zones, user
-management, the risk score and the reports. They start their own throwaway PostgreSQL, so they
+management, the NVD import (against a fake NVD), the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
 ```bash
