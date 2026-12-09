@@ -6,10 +6,10 @@ TRUNCATE clients, analysts, vulnerabilities, assets, incidents, detected_vulnera
 RESTART IDENTITY CASCADE;
 
 INSERT INTO clients (name, tax_id, phone, email) VALUES
-('Firma Alfa SRL',     'RO12345678', '0722000111', 'contact@alfa.ro'),
-('Beta Logistic SA',   'RO23456789', '0733000222', 'it@betalogistic.ro'),
-('Clinica Gamma SRL',  'RO34567890', '0744000333', 'office@clinicagamma.ro'),
-('Delta Retail SRL',   'RO45678901', '0755000444', 'admin@deltaretail.ro');
+('Firma Alfa SRL',     'RO12345678', '+40722000111', 'contact@alfa.ro'),
+('Beta Logistic SA',   'RO23456789', '+40733000222', 'it@betalogistic.ro'),
+('Clinica Gamma SRL',  'RO34567890', '+40744000333', 'office@clinicagamma.ro'),
+('Delta Retail SRL',   'RO45678901', '+40755000444', 'admin@deltaretail.ro');
 
 INSERT INTO analysts (last_name, first_name, email, specialization) VALUES
 ('Popescu', 'Andrei', 'andrei.popescu@cybersec.ro', 'SOC'),

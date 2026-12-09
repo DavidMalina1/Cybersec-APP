@@ -107,7 +107,7 @@ describe("v_client_risk (one grouped query)", () => {
   });
 
   it("a client with no assets has 0, not NULL", async () => {
-    await pool.query("INSERT INTO clients (name) VALUES ('Empty SRL')");
+    await pool.query("INSERT INTO clients (name, email) VALUES ('Empty SRL', 'office@empty.ro')");
     const empty = (await admin().get("/api/reports/risk")).body.find((c: { name: string }) => c.name === "Empty SRL");
     expect(empty).toMatchObject({ asset_count: 0, open_vulnerabilities: 0, risk_score: 0 });
   });

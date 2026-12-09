@@ -9,7 +9,8 @@ export interface CsvColumn<T> {
   value: (row: T) => string | number | boolean | null | undefined
 }
 
-const FORMULA_START = /^[=+\-@\t\r]/
+// (also after leading spaces or line breaks, which spreadsheets skip: " =HYPERLINK(...)")
+const FORMULA_START = /^\s*[=+\-@]|^[\t\r\n]/
 
 /** One cell: text that could be a formula is defused, then the cell is quoted when it has to be. */
 export function csvCell(value: string | number | boolean | null | undefined): string {

@@ -12,6 +12,7 @@ import { formatDate, formatInstant } from '../utils'
 import { useAuth, usePermissions } from '../auth/AuthContext'
 import { ExportButton } from '../components/ExportButton'
 import { ASSET_COLUMNS, HISTORY_COLUMNS } from '../lib/exports'
+import { PhoneText } from '../components/PhoneText'
 
 // A client's page: their details, risk score, assets and history (F7).
 // "Print / Save as PDF" prints it as a client security report (the print styles are in index.css).
@@ -67,7 +68,7 @@ export function ClientDetail() {
           <h1>{c.name}</h1>
           {isAdmin && ( // contact details are confidential: admins only
             <div className="subtitle">
-              Tax ID <span className="mono">{c.tax_id ?? '–'}</span> · {c.phone ?? 'no phone'} · {c.email ?? 'no email'}
+              Tax ID <span className="mono">{c.tax_id ?? '–'}</span> · <PhoneText phone={c.phone} empty="no phone" /> · {c.email ?? 'no email'}
             </div>
           )}
         </div>

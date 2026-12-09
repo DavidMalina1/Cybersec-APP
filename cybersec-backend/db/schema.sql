@@ -9,12 +9,17 @@ CREATE TABLE clients (
     id      INTEGER GENERATED ALWAYS AS IDENTITY,
     name    VARCHAR(100) NOT NULL,
     tax_id  VARCHAR(15),
-    phone   VARCHAR(20),
-    email   VARCHAR(100),
+    phone   VARCHAR(20),            -- international format, e.g. +40722000111
+    email   VARCHAR(100) NOT NULL,
     CONSTRAINT clients_pkey       PRIMARY KEY (id),
-    CONSTRAINT clients_tax_id_key UNIQUE (tax_id),
-    CONSTRAINT clients_email_key  UNIQUE (email)
+    CONSTRAINT clients_email_check CHECK (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+    CONSTRAINT clients_phone_check CHECK (phone ~ '^\+[1-9][0-9]{6,14}$'),
+    CONSTRAINT clients_name_check  CHECK (trim(name) <> '')
 );
+-- unique regardless of capitals (ro123 = RO123, Office@x.ro = office@x.ro)
+CREATE UNIQUE INDEX clients_tax_id_key ON clients (upper(tax_id));
+CREATE UNIQUE INDEX clients_email_key  ON clients (lower(email));
+
 
 CREATE TABLE analysts (
     id              INTEGER GENERATED ALWAYS AS IDENTITY,
@@ -23,6 +28,7 @@ CREATE TABLE analysts (
     email           VARCHAR(100) NOT NULL,
     specialization  VARCHAR(50),
     CONSTRAINT analysts_pkey        PRIMARY KEY (id),
+    CONSTRAINT analysts_name_check  CHECK (trim(first_name) <> '' AND trim(last_name) <> ''),
     CONSTRAINT analysts_email_check CHECK (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')
 );
 -- unique regardless of capitals: "Maria@x.ro" = "maria@x.ro"
@@ -35,6 +41,7 @@ CREATE TABLE vulnerabilities (
     cvss_score   NUMERIC(3,1) NOT NULL,
     CONSTRAINT vulnerabilities_pkey             PRIMARY KEY (id),
     CONSTRAINT vulnerabilities_cve_code_key     UNIQUE (cve_code),
+    CONSTRAINT vulnerabilities_cve_code_check   CHECK (cve_code ~ '^CVE-[0-9]{4}-[0-9]{4,}$'),
     CONSTRAINT vulnerabilities_cvss_score_check CHECK (cvss_score BETWEEN 0 AND 10)
 );
 
@@ -46,6 +53,8 @@ CREATE TABLE assets (
     operating_system  VARCHAR(50),
     client_id         INTEGER NOT NULL,
     CONSTRAINT assets_pkey           PRIMARY KEY (id),
+    CONSTRAINT assets_name_check     CHECK (trim(name) <> ''),
+    CONSTRAINT assets_ip_address_check CHECK (masklen(ip_address) = CASE family(ip_address) WHEN 4 THEN 32 ELSE 128 END),
     CONSTRAINT assets_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
 );
 
@@ -154,7 +163,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.set_incident_status(p_incident_id INTEGER, p_status TEXT)
 RETURNS VOID LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-    IF p_status NOT IN ('open', 'in progress', 'resolved') THEN
+    IF p_status IS NULL OR p_status NOT IN ('open', 'in progress', 'resolved') THEN
         RAISE EXCEPTION 'Invalid status: %. Allowed values: open, in progress, resolved', p_status;
     END IF;
 
@@ -225,7 +234,7 @@ $$;
 CREATE OR REPLACE VIEW public.v_client_history WITH (security_invoker = true) AS
 SELECT c.id AS client_id, c.name AS client, a.id AS asset_id, a.name AS asset,
        'incident'::text AS event_type, i.occurred_at AS date,
-       i.type || ': ' || coalesce(i.description, '') AS details,
+       coalesce(i.type, 'Incident') || ': ' || coalesce(i.description, '') AS details,
        i.severity, i.status,
        i.id AS incident_id, i.analyst_id   -- the backend hides other analysts' incidents from analysts
 FROM public.incidents i
@@ -263,6 +272,7 @@ CREATE TABLE public.user_roles (
     CONSTRAINT user_roles_role_check      CHECK (role IN ('admin', 'analyst')),
     -- an analyst login must say which analyst it is
     CONSTRAINT user_roles_analyst_check   CHECK (role <> 'analyst' OR analyst_id IS NOT NULL),
+    CONSTRAINT user_roles_admin_check     CHECK (role <> 'admin' OR analyst_id IS NULL),
     CONSTRAINT user_roles_analyst_id_key  UNIQUE (analyst_id),
     CONSTRAINT user_roles_user_id_fkey    FOREIGN KEY (user_id)    REFERENCES auth.users(id) ON DELETE CASCADE,
     -- deleting an analyst who still has a login is refused (409): remove the login's role first
@@ -369,6 +379,10 @@ FOR EACH ROW EXECUTE FUNCTION public.log_incident_change();
 CREATE OR REPLACE FUNCTION public.forbid_audit_change()
 RETURNS TRIGGER LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.changed_by IS NOT NULL AND NEW.changed_by IS NULL
+       AND (to_jsonb(NEW) - 'changed_by') = (to_jsonb(OLD) - 'changed_by') THEN
+        RETURN NEW;
+    END IF;
     RAISE EXCEPTION 'The audit log is append-only: entries cannot be changed or deleted'
         USING ERRCODE = 'insufficient_privilege';
 END;

@@ -60,7 +60,8 @@ test one).
 | `test/workload.test.ts` | deadlines by severity, overdue, my work, team workload |
 | `test/frontend.test.ts` | production mode: serving the built frontend, caching, CSP, /api untouched |
 | `test/confidential.test.ts` | what analysts may not see: client contacts, colleagues' emails, others' incidents, reports |
-| `test/validation.test.ts` | analyst emails (required, valid, domain exists, unique), dates, IP search with client filter |
+| `test/validation.test.ts` | analyst and client emails (required, valid, domain exists, unique), phone numbers by country, dates, IP search with client filter |
+| `test/report-fixes.test.ts` | odd input (huge IDs, NUL characters), empty optional fields, CVE format, deleting a login that is in the audit log |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -92,6 +93,8 @@ db/
     006_user_role_events.sql       access log: user_role_events + trigger on user_roles
     007_incident_deadlines.sql     deadlines by severity: incident_sla, incident_due_at
     008_analyst_email_and_need_to_know.sql  analysts need a valid, unique email; incident owner in v_client_history
+    009_client_contact_rules.sql   clients need a valid email; phones in international format (+40...)
+    010_data_integrity_fixes.sql   audit log allows deleting a login; case-insensitive tax ID/email; more CHECKs
 ```
 
 ## Authentication
@@ -118,6 +121,13 @@ CORS only allows the address(es) in `FRONTEND_URL`.
 - **Request bodies** are limited to 100 kB (413); invalid JSON is a clean 400.
 - **Search** escapes `%` and `_` (`escape_like`), so they are matched literally.
 - **Database function errors** carry codes: `no_data_found` (P0002) becomes 404, other rules (P0001) 400.
+
+### Client contact details
+
+A client's email is required and checked the same way as an analyst's (format and domain). The phone number is
+optional; when given it must include its country code and be a real number for that country (right length and
+prefixes, checked with `libphonenumber-js`). It is stored in international format without spaces
+(`+40722000111`), however it was typed (`+40 722-000 111`). In the app the country is picked from a menu.
 
 ### Analyst emails
 

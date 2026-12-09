@@ -24,7 +24,7 @@ audit.get("/", adminOnly, async (req, res) => {
          LEFT JOIN incidents i ON i.id = e.incident_id
          LEFT JOIN assets a    ON a.id = i.asset_id
          LEFT JOIN clients c   ON c.id = a.client_id
-        WHERE $2::text IS NULL OR lower(e.changed_by_email) = lower($2)
+        WHERE $2::text IS NULL OR lower(e.changed_by_email) LIKE '%' || escape_like(lower($2)) || '%' ESCAPE '\\'  -- any part of the email
         ORDER BY e.changed_at DESC, e.id DESC
         LIMIT $1`,
       [f.limit, f.user ?? null],

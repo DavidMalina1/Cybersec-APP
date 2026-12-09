@@ -25,6 +25,7 @@ export function AssetDetail() {
   const [error, setError] = useState<string | null>(null)
 
   async function remediate(vulnerabilityId: number, cve: string) {
+    setError(null)
     try {
       await api.detections.remediate(id, vulnerabilityId) // calls the mark_remediated function in the database
       toast(`${cve} marked as remediated`)
@@ -34,8 +35,21 @@ export function AssetDetail() {
     }
   }
 
+  // A scan result recorded by mistake (admins only; remediated is the normal way out)
+  async function removeDetection(vulnerabilityId: number, cve: string) {
+    if (!confirm(`Delete the scan result ${cve} on this asset?`)) return
+    setError(null)
+    try {
+      await api.detections.remove(id, vulnerabilityId)
+      toast(`${cve} removed from this asset`)
+      vulns.reload()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
   async function remove() {
-    if (!asset.data || !confirm(`Delete the asset "${asset.data.name}"?`)) return
+    if (!asset.data || !confirm(`Delete the asset "${asset.data.name}"? Its scan results and incidents are deleted with it.`)) return
     setError(null)
     try {
       await api.assets.remove(id)
@@ -80,7 +94,7 @@ export function AssetDetail() {
           <div>
             <h2 style={{ margin: 0 }}>Vulnerabilities found by scans</h2>
             <div className="muted" style={{ fontSize: '0.85rem' }}>
-              {open.length} open, risk added: {open.reduce((s, v) => s + v.cvss_score, 0).toFixed(1)}
+              {open.length} open{isAdmin && <>, risk added: {open.reduce((s, v) => s + v.cvss_score, 0).toFixed(1)}</>}
             </div>
           </div>
           <button className="btn btn-primary btn-sm" onClick={() => setDialog('scan')}>+ Record scan result</button>
@@ -103,6 +117,9 @@ export function AssetDetail() {
                         {v.status === 'open' && (
                           <button className="btn btn-sm" onClick={() => remediate(v.vulnerability_id, v.cve_code)}>Mark remediated</button>
                         )}
+                        {isAdmin && (
+                          <button className="btn btn-sm btn-danger" onClick={() => removeDetection(v.vulnerability_id, v.cve_code)}>Delete</button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -121,7 +138,7 @@ export function AssetDetail() {
       )}
       {dialog === 'scan' && (
         <Modal title="Scan result" onClose={() => setDialog(null)}>
-          <ScanForm assetId={id} options={available}
+          <ScanForm assetId={id} options={available} isAdmin={isAdmin}
                     onCancel={() => setDialog(null)}
                     onSaved={() => { toast('Vulnerability recorded'); setDialog(null); vulns.reload() }} />
         </Modal>
@@ -131,7 +148,8 @@ export function AssetDetail() {
 }
 
 /** F3: pick the CVE found by the scan from the catalog, and the detection date. */
-function ScanForm({ assetId, options, onSaved, onCancel }: {
+function ScanForm({ assetId, options, onSaved, onCancel, isAdmin }: {
+  isAdmin: boolean
   assetId: number
   options: Vulnerability[]
   onSaved: () => void
@@ -142,17 +160,24 @@ function ScanForm({ assetId, options, onSaved, onCancel }: {
   const [date, setDate] = useState(today)
   const [error, setError] = useState<string | null>(null)
 
+  // One save at a time: a double click must not record it twice
+  const [saving, setSaving] = useState(false)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
-      await api.detections.create({ asset_id: assetId, vulnerability_id: Number(vulnerabilityId), detected_on: date })
+      await api.detections.create({ asset_id: assetId, vulnerability_id: Number(vulnerabilityId), detected_on: date || undefined })
       onSaved()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
-  if (!options.length) return <Empty>Every CVE in the catalog is already recorded on this asset. Add new CVEs in the CVE catalog.</Empty>
+  if (!options.length) return <Empty>Every CVE in the catalog is already recorded on this asset.{isAdmin ? ' Add new CVEs in the CVE catalog.' : ' Ask an admin to add the new CVE to the catalog.'}</Empty>
 
   return (
     <form className="form" onSubmit={submit}>
@@ -166,11 +191,11 @@ function ScanForm({ assetId, options, onSaved, onCancel }: {
         </select>
       </Field>
       <Field label="Detection date">
-        <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
       </Field>
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary">Record</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Record'}</button>
       </div>
     </form>
   )

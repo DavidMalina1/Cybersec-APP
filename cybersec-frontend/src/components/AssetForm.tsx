@@ -22,7 +22,7 @@ export function AssetForm({ asset, clientId, onSaved, onCancel }: Props) {
 
   const [form, setForm] = useState({
     name: asset?.name ?? '',
-    type: asset?.type ?? 'server',
+    type: asset ? (asset.type ?? '') : 'server',
     ip_address: asset?.ip_address ?? '',
     operating_system: asset?.operating_system ?? '',
     client_id: fixedClient ? String(fixedClient) : '',
@@ -62,6 +62,7 @@ export function AssetForm({ asset, clientId, onSaved, onCancel }: Props) {
       )}
       <Field label="Type">
         <select value={form.type} onChange={set('type')}>
+          <option value="">– not set –</option>
           {TYPES.map((t) => <option key={t}>{t}</option>)}
         </select>
       </Field>

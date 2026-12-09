@@ -13,7 +13,7 @@ export interface Client {
   name: string
   // Contact details are confidential: only admins receive them (absent for analysts)
   tax_id?: string | null
-  phone?: string | null
+  phone?: string | null   // international format, e.g. +40722000111
   email?: string | null
 }
 

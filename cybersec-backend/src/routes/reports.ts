@@ -60,10 +60,12 @@ reports.get("/my-work", async (req, res) => {
   const [[counts], queue] = await Promise.all([
     query(`${WORK} SELECT ${COUNTS} FROM work w WHERE w.analyst_id = $1`, [analystId]),
     query(
-      `SELECT i.*, a.name AS asset, a.ip_address, c.id AS client_id, c.name AS client, ${DEADLINE}
+      `SELECT i.*, a.name AS asset, a.ip_address, c.id AS client_id, c.name AS client,
+              an.first_name || ' ' || an.last_name AS analyst, ${DEADLINE}
          FROM incidents i
          JOIN assets a  ON a.id = i.asset_id
          JOIN clients c ON c.id = a.client_id
+         JOIN analysts an ON an.id = i.analyst_id
         WHERE i.analyst_id = $1 AND i.status <> 'resolved'
         ORDER BY due_at, i.id`,
       [analystId],

@@ -75,7 +75,7 @@ describe("search treats % and _ literally", () => {
   });
 
   it("still finds a name that really contains them", async () => {
-    await pool.query("INSERT INTO clients (name) VALUES ('Promo 100% SRL'), ('Data_Center SA')");
+    await pool.query("INSERT INTO clients (name, email) VALUES ('Promo 100% SRL', 'a@promo.ro'), ('Data_Center SA', 'b@dc.ro')");
     const names = async (q: string) =>
       (await as("admin").get(`/api/clients?q=${encodeURIComponent(q)}`)).body.map((c: { name: string }) => c.name);
     expect(await names("100%")).toEqual(["Promo 100% SRL"]);

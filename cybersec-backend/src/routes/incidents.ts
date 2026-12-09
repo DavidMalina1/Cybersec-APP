@@ -39,7 +39,8 @@ async function assertCanEdit(req: Request, id: number) {
   if (req.user?.role === "admin") return;
   await assertCanSee(req, id);
   const [row] = await query<{ analyst_id: number | null }>("SELECT analyst_id FROM incidents WHERE id = $1", [id]);
-  if (row && row.analyst_id !== req.user?.analyst_id) {
+  // (an analyst_id of null on either side never counts as a match)
+  if (row && (row.analyst_id === null || row.analyst_id !== req.user?.analyst_id)) {
     throw new HttpError(403, "You can only change incidents assigned to you");
   }
 }
@@ -52,13 +53,14 @@ function assertCanAssign(req: Request, analystId: number | null | undefined) {
   }
 }
 
-// GET /api/incidents?status=open&analyst_id=1&client_id=3
+// GET /api/incidents?status=open&analyst_id=1&client_id=3 (analyst_id=none: the unassigned ones)
 incidents.get("/", async (req, res) => {
   const filters = z
     .object({
       status: z.enum(INCIDENT_STATUSES).optional(),
-      analyst_id: z.coerce.number().int().positive().optional(),
-      client_id: z.coerce.number().int().positive().optional(),
+      // a number, or "none" for the unassigned incidents
+      analyst_id: z.union([z.literal("none"), z.coerce.number().int().positive().max(2_147_483_647)]).optional(),
+      client_id: z.coerce.number().int().positive().max(2_147_483_647).optional(),
     })
     .parse(req.query);
   await sendPage(
@@ -67,10 +69,17 @@ incidents.get("/", async (req, res) => {
     `${SELECT_INCIDENT}
       WHERE ($1::text IS NULL OR i.status = $1)
         AND ($2::int  IS NULL OR i.analyst_id = $2)
+        AND (NOT $5::boolean OR i.analyst_id IS NULL)
         AND ($3::int  IS NULL OR c.id = $3)
         AND ${INCIDENT_SCOPE(4)}
       ORDER BY i.occurred_at DESC, i.id DESC`,
-    [filters.status ?? null, filters.analyst_id ?? null, filters.client_id ?? null, incidentScope(req)],
+    [
+      filters.status ?? null,
+      typeof filters.analyst_id === "number" ? filters.analyst_id : null,
+      filters.client_id ?? null,
+      incidentScope(req),
+      filters.analyst_id === "none",
+    ],
   );
 });
 
@@ -93,7 +102,8 @@ incidents.get("/:id/history", async (req, res) => {
   res.json(
     await query(
       `SELECT id, changed_at,
-              CASE WHEN $2::boolean OR changed_by IS NULL OR changed_by = $3::uuid THEN changed_by_email
+              -- (by email, not changed_by: that one is emptied when a login is deleted)
+              CASE WHEN $2::boolean OR changed_by_email IS NULL OR changed_by = $3::uuid THEN changed_by_email
                    ELSE 'a colleague' END AS changed_by_email,
               action, old_status, new_status, changes
          FROM incident_events

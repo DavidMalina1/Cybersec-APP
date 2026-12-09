@@ -159,8 +159,8 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-152 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
-rate limits and security headers, what analysts may not see, email validation, validation and error codes, search, pagination, time zones, user
+173 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+rate limits and security headers, what analysts may not see, email and phone validation, validation and error codes, search, pagination, time zones, user
 management, the NVD import (against a fake NVD), deadlines and workload, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 
@@ -169,7 +169,7 @@ cd cybersec-backend
 npm test
 ```
 
-The frontend has unit tests for the CSV export and the deadline labels (`cd cybersec-frontend && npm test`).
+The frontend has unit tests for the CSV export, the deadline labels and phone numbers (`cd cybersec-frontend && npm test`).
 
 GitHub Actions runs both test suites, plus type-checking, linting and both builds, on every push.
 

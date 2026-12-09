@@ -23,6 +23,9 @@ describe('csvCell', () => {
     expect(csvCell('-2+3')).toBe("'-2+3")
     expect(csvCell('@SUM(A1:A9)')).toBe("'@SUM(A1:A9)")
     expect(csvCell('\t=1')).toBe("'\t=1")
+    // also behind leading spaces or a line break, which spreadsheets skip
+    expect(csvCell(' =HYPERLINK("x")')).toBe('"\' =HYPERLINK(""x"")"')
+    expect(csvCell('\n=1')).toBe('"\'\n=1"')
   })
 
   it('does not touch real numbers, even negative ones', () => {
