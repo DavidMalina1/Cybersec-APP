@@ -49,7 +49,7 @@ describe("analyst", () => {
   });
 
   it.each([
-    ["POST", "/api/clients", { name: "New SRL" }],
+    ["POST", "/api/clients", { name: "New SRL", email: "office@new.ro" }],
     ["PATCH", "/api/clients/1", { name: "Renamed" }],
     ["DELETE", "/api/clients/1", undefined],
     ["POST", "/api/assets", { name: "Server", client_id: 1 }],
@@ -80,10 +80,10 @@ describe("admin", () => {
   });
 
   it("can create, edit and delete a client", async () => {
-    const created = await as("admin").post("/api/clients", { name: "Omega SRL", tax_id: "RO99999999" });
+    const created = await as("admin").post("/api/clients", { name: "Omega SRL", tax_id: "RO99999999", email: "office@omega.ro" });
     expect(created.status).toBe(201);
     const id = created.body.id;
-    expect((await as("admin").patch(`/api/clients/${id}`, { phone: "0700000000" })).body.phone).toBe("0700000000");
+    expect((await as("admin").patch(`/api/clients/${id}`, { phone: "+40 722 999 000" })).body.phone).toBe("+40722999000");
     expect((await as("admin").delete(`/api/clients/${id}`)).status).toBe(204);
     expect((await as("admin").get(`/api/clients/${id}`)).status).toBe(404);
   });

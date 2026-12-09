@@ -92,13 +92,20 @@ function CveForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => v
   const [error, setError] = useState<string | null>(null)
   const set = (f: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [f]: e.target.value })
 
+  // One save at a time: a double click must not record it twice
+  const [saving, setSaving] = useState(false)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
       await api.vulnerabilities.create({ ...emptyToNull(form), cvss_score: Number(form.cvss_score) })
       onSaved()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -116,7 +123,7 @@ function CveForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => v
       </Field>
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary">Save</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
   )

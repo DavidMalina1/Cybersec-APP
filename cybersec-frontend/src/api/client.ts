@@ -99,11 +99,13 @@ export const api = {
     remove: (id: number) => request<void>('DELETE', `/vulnerabilities/${id}`),
   },
   incidents: {
-    list: (f: { status?: string; analyst_id?: number; client_id?: number } = {}) =>
+    // analyst_id 'none': the unassigned incidents
+    list: (f: { status?: string; analyst_id?: number | 'none'; client_id?: number } = {}) =>
       request<Incident[]>('GET', '/incidents' + qs(f)),
     create: (data: Record<string, unknown>) => request<Incident>('POST', '/incidents', data),
     setStatus: (id: number, status: IncidentStatus) =>
       request<{ id: number; status: IncidentStatus }>('PATCH', `/incidents/${id}/status`, { status }),
+    update: (id: number, data: Record<string, unknown>) => request<Incident>('PATCH', `/incidents/${id}`, data),
     remove: (id: number) => request<void>('DELETE', `/incidents/${id}`),
     history: (id: number) => request<IncidentEvent[]>('GET', `/incidents/${id}/history`),
   },

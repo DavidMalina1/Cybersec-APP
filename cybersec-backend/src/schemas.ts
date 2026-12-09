@@ -1,10 +1,25 @@
 import { z } from "zod";
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 
 // The validation rules mirror the database constraints,
 // so the user gets a clear message before the request even reaches Postgres.
 
-const text = (max: number) => z.string().trim().min(1).max(max);
-const optionalText = (max: number) => z.string().trim().max(max).nullish();
+// Text never contains the NUL character (Postgres refuses it; it is also a classic injection trick)
+const noNul = (s: string) => !s.includes(String.fromCharCode(0));
+const text = (max: number) =>
+  z.string().trim().min(1, "Required").max(max).refine(noNul, "The text contains an invalid character");
+// An optional text: empty or only spaces is stored as "no value" (NULL), not as "" (which would also
+// count as a duplicate in a unique column such as the tax ID)
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine(noNul, "The text contains an invalid character")
+    .transform((s) => s || null)
+    .nullish();
+// A row's ID: a positive whole number that fits the database's INTEGER
+const dbId = z.number().int().positive().max(2_147_483_647);
 // An exact moment with its time zone, e.g. 2026-11-24T14:30:00.000Z or 2026-11-24T16:30:00+02:00
 // (a time without a zone would be ambiguous: Romanian time? UTC?)
 const momentString = z.iso.datetime({
@@ -13,13 +28,17 @@ const momentString = z.iso.datetime({
 });
 
 // An IPv4 or IPv6 address of one machine (the database stores it as INET)
-const ipAddress = z.union([z.ipv4(), z.ipv6()], { error: "Invalid IP address (e.g. 192.168.1.10)" });
+const ipAddress = z
+  .string()
+  .trim()
+  .pipe(z.union([z.ipv4(), z.ipv6()], { error: "Invalid IP address (e.g. 192.168.1.10)" }));
 
 // A calendar day, not in the future (a scan cannot have found something tomorrow).
-// One day of slack, so a user ahead of UTC (e.g. Romania after midnight) is not refused.
+// "Today" is taken where the day starts first (UTC+14), so no user anywhere is refused today's date.
+const latestToday = () => new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
 const dateString = z.iso
   .date({ error: "Invalid date (format: 2026-11-09)" })
-  .refine((s) => Date.parse(s) <= Date.now() + 24 * 3600_000, "The date cannot be in the future");
+  .refine((s) => s <= latestToday(), "The date cannot be in the future");
 
 // An email address: trimmed, lower case (Maria@x.ro = maria@x.ro), in a valid format.
 // Whether its domain exists is checked separately (src/email.ts), since that needs the network.
@@ -29,15 +48,37 @@ const emailAddress = z
   .toLowerCase()
   .pipe(z.email({ error: "Invalid email address (e.g. maria.ionescu@cybersec.ro)" }).max(100));
 
+// A phone number in international format, with its country code (+40 722 000 111).
+// It must be a real number for that country (right length and prefixes), and is stored
+// without spaces (E.164: +40722000111), so the same number is always written the same way.
+const phoneNumber = z
+  .string()
+  .trim()
+  .transform((s, ctx) => {
+    const phone = parsePhoneNumberFromString(s);
+    if (!s.startsWith("+") || !phone) {
+      ctx.addIssue({ code: "custom", message: "Choose the country and enter the phone number (e.g. +40 722 000 111)" });
+      return z.NEVER;
+    }
+    // "+40 0314151": the library drops the 0 and reads another number; every digit typed must be kept
+    const digits = s.replace(/\D/g, "");
+    if (!phone.isValid() || digits !== phone.number.slice(1)) {
+      const country = phone.country ? ` for ${phone.country}` : "";
+      ctx.addIssue({ code: "custom", message: `Invalid phone number${country}: check the number of digits` });
+      return z.NEVER;
+    }
+    return phone.number; // E.164
+  });
+
 export const SEVERITIES = ["low", "medium", "high", "critical"] as const;
 export const INCIDENT_STATUSES = ["open", "in progress", "resolved"] as const;
 export const DETECTION_STATUSES = ["open", "remediated"] as const;
 
 export const clientSchema = z.object({
   name: text(100),
-  tax_id: optionalText(15),
-  phone: optionalText(20),
-  email: emailAddress.nullish(),
+  tax_id: optionalText(15).transform((s) => s?.toUpperCase() ?? s), // ro123 = RO123
+  phone: phoneNumber.nullish(),
+  email: emailAddress, // required: every client must be reachable
 });
 
 export const analystSchema = z.object({
@@ -48,9 +89,18 @@ export const analystSchema = z.object({
 });
 
 export const vulnerabilitySchema = z.object({
-  cve_code: text(20),
+  cve_code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .pipe(z.string().regex(/^CVE-\d{4}-\d{4,}$/, "Invalid CVE code (format: CVE-2021-44228)").max(20)),
   description: optionalText(200),
-  cvss_score: z.number().min(0).max(10),
+  // One decimal, as CVSS scores are published (7.56 would be silently rounded by the database)
+  cvss_score: z
+    .number()
+    .min(0)
+    .max(10)
+    .refine((n) => Math.abs(n * 10 - Math.round(n * 10)) < 1e-9, "The CVSS score has one decimal (e.g. 7.5)"),
 });
 
 export const assetSchema = z.object({
@@ -58,7 +108,7 @@ export const assetSchema = z.object({
   type: optionalText(30),
   ip_address: ipAddress.nullish(),
   operating_system: optionalText(50),
-  client_id: z.number().int().positive(),
+  client_id: dbId,
 });
 
 export const incidentSchema = z.object({
@@ -66,18 +116,18 @@ export const incidentSchema = z.object({
     .refine((s) => Date.parse(s) <= Date.now() + 5 * 60_000, "The incident cannot have happened in the future")
     .optional(),
   type: optionalText(50),
-  description: z.string().trim().max(5000).nullish(),
+  description: optionalText(5000),
   severity: z.enum(SEVERITIES).nullish(),
   status: z.enum(INCIDENT_STATUSES).optional(),
-  asset_id: z.number().int().positive(),
-  analyst_id: z.number().int().positive().nullish(),
+  asset_id: dbId,
+  analyst_id: dbId.nullish(),
 });
 
 export const statusSchema = z.object({ status: z.enum(INCIDENT_STATUSES) });
 
 export const detectionSchema = z.object({
-  asset_id: z.number().int().positive(),
-  vulnerability_id: z.number().int().positive(),
+  asset_id: dbId,
+  vulnerability_id: dbId,
   detected_on: dateString.optional(),
   status: z.enum(DETECTION_STATUSES).optional(),
 });

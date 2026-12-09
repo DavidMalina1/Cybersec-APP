@@ -12,9 +12,10 @@ export const notFound = (what: string) => new HttpError(404, `${what} not found`
 
 /** Reads and validates an :id from the URL. */
 export const idParam = (value: unknown) => {
-  const parsed = z.coerce.number().int().positive().safeParse(value);
-  if (!parsed.success) throw new HttpError(400, `Invalid ID: "${value}" (must be a positive whole number)`);
-  return parsed.data;
+  // Only plain digits: "1e0", "0x1" or " 1" are not IDs. The database's INTEGER ends at 2,147,483,647.
+  const id = /^[1-9][0-9]{0,9}$/.test(String(value)) ? Number(value) : NaN;
+  if (!(id <= 2_147_483_647)) throw new HttpError(400, `Invalid ID: "${value}" (must be a positive whole number)`);
+  return id;
 };
 
 // Postgres error codes we translate into clear HTTP responses.
@@ -24,14 +25,26 @@ const PG_ERRORS: Record<string, { status: number; message: string }> = {
   "23514": { status: 400, message: "The value breaks a CHECK constraint" },
   "23502": { status: 400, message: "A required field is missing" },
   "22P02": { status: 400, message: "Invalid format for a field" },
+  "22003": { status: 400, message: "A number is out of range" },
+  "22021": { status: 400, message: "The text contains an invalid character" },
+  "22001": { status: 400, message: "A value is too long" },
 };
 
 // Messages for specific database rules, clearer than the generic ones above
 const CONSTRAINT_ERRORS: Record<string, { status: number; message: string }> = {
   analysts_email_check: { status: 400, message: "Every analyst needs a valid email address. Add one first." },
   analysts_email_key: { status: 409, message: "Another analyst already has this email address" },
+  clients_email_check: { status: 400, message: "Every client needs a valid email address. Add one first." },
+  clients_phone_check: { status: 400, message: "The phone number needs its country code, e.g. +40 722 000 111" },
   clients_email_key: { status: 409, message: "Another client already has this email address" },
   clients_tax_id_key: { status: 409, message: "Another client already has this tax ID" },
+  clients_name_check: { status: 400, message: "The name cannot be empty" },
+  analysts_name_check: { status: 400, message: "The name cannot be empty" },
+  assets_name_check: { status: 400, message: "The name cannot be empty" },
+  assets_ip_address_check: { status: 400, message: "Enter one machine's IP address, not a subnet" },
+  vulnerabilities_cve_code_check: { status: 400, message: "Invalid CVE code (format: CVE-2021-44228)" },
+  vulnerabilities_cve_code_key: { status: 409, message: "This CVE is already in the catalog" },
+  user_roles_admin_check: { status: 400, message: "An administrator is not linked to an analyst" },
 };
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

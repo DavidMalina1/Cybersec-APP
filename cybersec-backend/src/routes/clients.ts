@@ -24,7 +24,7 @@ clients.get("/", async (req, res) => {
       res,
       req.query,
       `SELECT id, name FROM clients
-        WHERE lower(name) LIKE '%' || escape_like(lower($1)) || '%' ESCAPE '\'
+        WHERE lower(name) LIKE '%' || escape_like(lower($1)) || '%' ESCAPE '\\'
         ORDER BY name, id`,
       [q],
     );
@@ -44,7 +44,13 @@ clients.get("/:id", async (req, res) => {
 clients.get("/:id/assets", async (req, res) => {
   const id = idParam(req.params.id);
   await getClient(req, id);
-  res.json(await query("SELECT * FROM assets WHERE client_id = $1 ORDER BY name", [id]));
+  // (with the client's name, as in /api/assets, so a CSV export has it)
+  res.json(
+    await query(
+      "SELECT a.*, c.name AS client FROM assets a JOIN clients c ON c.id = a.client_id WHERE a.client_id = $1 ORDER BY a.name",
+      [id],
+    ),
+  );
 });
 
 // F7: a client's incident and vulnerability history (an analyst sees only their own and unassigned incidents)

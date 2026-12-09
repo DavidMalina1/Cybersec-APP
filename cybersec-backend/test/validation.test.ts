@@ -90,3 +90,38 @@ describe("other input rules (bugs fixed)", () => {
     expect(res.body.details[0].message).toMatch(/future/);
   });
 });
+
+describe("a client's contact details", () => {
+  const client = (extra: object) => admin().post("/api/clients", { name: "Omega SRL", email: "office@omega.ro", ...extra });
+
+  it("the email is required and must be valid", async () => {
+    const res = await admin().post("/api/clients", { name: "Omega SRL" });
+    expect(res.status).toBe(400);
+    expect(res.body.details[0]).toMatchObject({ field: "email", message: "Email is required" });
+    expect((await client({ email: "office@omega" })).status).toBe(400);
+    expect((await admin().patch("/api/clients/1", { email: null })).status).toBe(400);
+  });
+
+  it("the phone number is stored in international format, without spaces", async () => {
+    const res = await client({ phone: "+40 722-000 999" });
+    expect(res.status).toBe(201);
+    expect(res.body.phone).toBe("+40722000999");
+    expect((await client({ email: "a@omega.de", phone: "+49 30 901820" })).body.phone).toBe("+4930901820"); // Berlin
+    expect((await client({ email: "b@omega.ro", phone: null })).status).toBe(201); // the phone stays optional
+  });
+
+  it("refuses a number without its country code", async () => {
+    const res = await client({ phone: "0722000999" });
+    expect(res.status).toBe(400);
+    expect(res.body.details[0].message).toMatch(/country/);
+  });
+
+  it("refuses a number with the wrong number of digits for its country, or letters", async () => {
+    for (const bad of ["+40 722 000", "+40 722 000 999 9", "+40 31 41", "sdfds", "+1 555"]) {
+      expect((await client({ phone: bad })).status, bad).toBe(400);
+    }
+    expect((await client({ phone: "+40 722 000" })).body.details[0].message).toBe(
+      "Invalid phone number for RO: check the number of digits",
+    );
+  });
+});

@@ -13,7 +13,7 @@ export const detections = Router();
 detections.get("/", async (req, res) => {
   const f = z
     .object({
-      asset_id: z.coerce.number().int().positive().optional(),
+      asset_id: z.coerce.number().int().positive().max(2_147_483_647).optional(),
       status: z.enum(DETECTION_STATUSES).optional(),
     })
     .parse(req.query);

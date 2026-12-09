@@ -144,13 +144,20 @@ function RoleForm({ user, users, analysts, onSaved, onCancel }: {
   const [analystId, setAnalystId] = useState<number | ''>(user.analyst_id ?? '')
   const [error, setError] = useState<string | null>(null)
 
+  // One save at a time: a double click must not record it twice
+  const [saving, setSaving] = useState(false)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
       await api.users.setRole(user.id, role, role === 'analyst' ? Number(analystId) : undefined)
       onSaved()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -159,7 +166,7 @@ function RoleForm({ user, users, analysts, onSaved, onCancel }: {
       <div className="full"><ErrorMessage message={error} /></div>
       <Field label="Role *" full>
         <select value={role} onChange={(e) => setRole(e.target.value as Role)} autoFocus>
-          <option value="analyst">Analyst: reads everything, changes only their own incidents</option>
+          <option value="analyst">Analyst: their own and unassigned incidents; no client contacts or reports</option>
           <option value="admin">Admin: everything, including users</option>
         </select>
       </Field>
@@ -176,7 +183,7 @@ function RoleForm({ user, users, analysts, onSaved, onCancel }: {
       )}
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary">Save</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
   )

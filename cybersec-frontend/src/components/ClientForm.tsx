@@ -3,6 +3,8 @@ import { api } from '../api/client'
 import type { Client } from '../api/types'
 import { emptyToNull } from '../utils'
 import { ErrorMessage, Field } from './ui'
+import { PhoneInput } from './PhoneInput'
+import { checkPhone, splitPhone } from '../lib/phone'
 
 // One form for both creating and editing a client (F1).
 // If it receives `client`, the fields start filled in and saving sends a PATCH; otherwise a POST.
@@ -18,9 +20,11 @@ export function ClientForm({ client, onSaved, onCancel }: Props) {
   const [form, setForm] = useState({
     name: client?.name ?? '',
     tax_id: client?.tax_id ?? '',
-    phone: client?.phone ?? '',
     email: client?.email ?? '',
   })
+  // The phone number: a country from the menu (its dialing code) + the number, checked as it is typed
+  const [phone, setPhone] = useState(() => splitPhone(client?.phone))
+  const phoneCheck = checkPhone(phone.country, phone.national)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -30,10 +34,11 @@ export function ClientForm({ client, onSaved, onCancel }: Props) {
 
   async function submit(e: FormEvent) {
     e.preventDefault() // stops the page reload, which is a <form>'s default behavior
+    if (phoneCheck.error) return // the message is already under the field
     setSaving(true)
     setError(null)
     try {
-      const data = emptyToNull(form)
+      const data = { ...emptyToNull(form), phone: phoneCheck.value } // e.g. +40722000111
       const saved = client ? await api.clients.update(client.id, data) : await api.clients.create(data)
       onSaved(saved)
     } catch (err) {
@@ -53,11 +58,16 @@ export function ClientForm({ client, onSaved, onCancel }: Props) {
         <input value={form.tax_id} onChange={set('tax_id')} maxLength={15} placeholder="RO12345678" />
       </Field>
       <Field label="Phone">
-        <input value={form.phone} onChange={set('phone')} maxLength={20} />
+        <PhoneInput country={phone.country} national={phone.national} error={phoneCheck.error}
+                    onChange={(country, national) => setPhone({ country, national })} />
       </Field>
-      <Field label="Email" full>
-        <input type="email" value={form.email} onChange={set('email')} maxLength={100} />
+      <Field label="Email *" full>
+        <input type="email" value={form.email} onChange={set('email')} required maxLength={100}
+               placeholder="office@company.ro" />
       </Field>
+      <div className="full muted" style={{ fontSize: '0.85rem' }}>
+        The email is required and its domain is checked, so a typo such as "gmail.con" is refused.
+      </div>
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>

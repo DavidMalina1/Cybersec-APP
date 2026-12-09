@@ -29,7 +29,7 @@ describe("validation and error codes", () => {
   });
 
   it("409 for a duplicate tax ID", async () => {
-    const res = await admin().post("/api/clients", { name: "Copy", tax_id: "RO12345678" }); // Firma Alfa's
+    const res = await admin().post("/api/clients", { name: "Copy", tax_id: "RO12345678", email: "copy@alfa.ro" }); // Firma Alfa's
     expect(res.status).toBe(409);
   });
 

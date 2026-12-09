@@ -25,6 +25,21 @@ export function Analysts() {
   const incidents = useApi(() => (selected ? api.analysts.incidents(selected) : Promise.resolve(null)), [selected])
   const [editing, setEditing] = useState<Analyst | 'new' | null>(null)
   const toast = useToast()
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  async function remove(a: Analyst) {
+    if (!confirm(`Delete the analyst ${a.first_name} ${a.last_name}? (Refused while incidents are still assigned to them: reassign those first.)`)) return
+    setDeleteError(null)
+    try {
+      await api.analysts.remove(a.id)
+      toast('Analyst deleted')
+      if (selected === a.id) setSelected(null)
+      analysts.reload()
+    } catch (err) {
+      // e.g. the analyst still has a login: remove its role on the Users page first
+      setDeleteError((err as Error).message)
+    }
+  }
 
   const analyst = analysts.data?.find((a) => a.id === selected)
   const missingEmail = isAdmin ? (analysts.data?.filter((a) => !looksValid(a.email)) ?? []) : []
@@ -47,7 +62,7 @@ export function Analysts() {
       )}
 
       <section className="card">
-        <ErrorMessage message={analysts.error} />
+        <ErrorMessage message={analysts.error ?? deleteError} />
         {analysts.loading ? <Loading /> : (
           <table>
             <thead><tr><th>Name</th><th>Specialization</th>{isAdmin && <th>Email</th>}<th /></tr></thead>
@@ -70,6 +85,7 @@ export function Analysts() {
                         </button>
                       )}
                       {isAdmin && <button className="btn btn-sm" onClick={() => setEditing(a)}>Edit</button>}
+                      {isAdmin && <button className="btn btn-sm btn-danger" onClick={() => remove(a)}>Delete</button>}
                     </div>
                   </td>
                 </tr>
@@ -104,7 +120,7 @@ function AnalystForm({ analyst, onSaved, onCancel }: { analyst: Analyst | null; 
     last_name: analyst?.last_name ?? '',
     first_name: analyst?.first_name ?? '',
     email: analyst?.email ?? '',
-    specialization: analyst?.specialization ?? 'SOC',
+    specialization: analyst ? (analyst.specialization ?? '') : 'SOC',
   })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -137,6 +153,7 @@ function AnalystForm({ analyst, onSaved, onCancel }: { analyst: Analyst | null; 
       </Field>
       <Field label="Specialization">
         <select value={form.specialization} onChange={set('specialization')}>
+          <option value="">– not set –</option>
           {['SOC', 'Pentest', 'Forensics', 'Cloud', 'Networking'].map((s) => <option key={s}>{s}</option>)}
         </select>
       </Field>

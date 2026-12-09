@@ -18,7 +18,7 @@ export function Incidents() {
   const incidents = useApi(
     () => api.incidents.list({
       status: filters.status,
-      analyst_id: filters.analyst_id ? Number(filters.analyst_id) : undefined,
+      analyst_id: filters.analyst_id === 'none' ? 'none' : filters.analyst_id ? Number(filters.analyst_id) : undefined,
       client_id: filters.client_id ? Number(filters.client_id) : undefined,
     }),
     [filters],
@@ -52,6 +52,7 @@ export function Incidents() {
           {isAdmin && ( // an analyst only sees their own and unassigned incidents anyway
             <select value={filters.analyst_id} onChange={setFilter('analyst_id')} aria-label="Analyst filter">
               <option value="">All analysts</option>
+              <option value="none">Unassigned</option>
               {analysts.data?.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}</option>)}
             </select>
           )}
@@ -111,8 +112,13 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
   const byClient = new Map<string, Asset[]>()
   assets.data?.forEach((a) => byClient.set(a.client ?? '', [...(byClient.get(a.client ?? '') ?? []), a]))
 
+  // One save at a time: a double click must not record it twice
+  const [saving, setSaving] = useState(false)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (saving) return
+    setSaving(true)
     setError(null)
     try {
       await api.incidents.create({
@@ -125,6 +131,8 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
       onSaved()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -159,11 +167,11 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
         </select>
       </Field>
       <Field label="Description" full>
-        <textarea rows={3} value={form.description} onChange={set('description')} placeholder="What happened?" />
+        <textarea rows={3} value={form.description} onChange={set('description')} placeholder="What happened?" maxLength={5000} />
       </Field>
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary">Record</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Record'}</button>
       </div>
     </form>
   )
