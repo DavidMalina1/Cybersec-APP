@@ -3,7 +3,7 @@ import { z } from "zod";
 import { query } from "../db.js";
 import { insertRow, updateRow, deleteRow, defined, sendPage } from "../crud.js";
 import { HttpError, idParam, notFound } from "../errors.js";
-import { adminOnly } from "../auth.js";
+import { adminOnly, incidentScope, INCIDENT_SCOPE } from "../auth.js";
 import { incidentSchema, statusSchema, INCIDENT_STATUSES } from "../schemas.js";
 import { DEADLINE } from "./reports.js";
 
@@ -20,14 +20,35 @@ const SELECT_INCIDENT = `
     LEFT JOIN analysts an ON an.id = i.analyst_id`;
 
 /**
- * Admins may change any incident; an analyst only the ones assigned to them.
+ * Need-to-know: an analyst sees only the incidents assigned to them and the unassigned ones.
+ * Someone else's incident is answered with 404, as if it did not exist, so its existence is not revealed.
+ */
+async function assertCanSee(req: Request, id: number) {
+  const scope = incidentScope(req);
+  if (scope === null) return;
+  const [row] = await query<{ analyst_id: number | null }>("SELECT analyst_id FROM incidents WHERE id = $1", [id]);
+  if (!row || (row.analyst_id !== null && row.analyst_id !== scope)) throw notFound("Incident");
+}
+
+/**
+ * Admins may change any incident; an analyst only the ones assigned to them
+ * (an unassigned one is visible to them, but only an admin assigns it).
  * (A missing incident is left to the UPDATE, which answers 404.)
  */
 async function assertCanEdit(req: Request, id: number) {
   if (req.user?.role === "admin") return;
+  await assertCanSee(req, id);
   const [row] = await query<{ analyst_id: number | null }>("SELECT analyst_id FROM incidents WHERE id = $1", [id]);
   if (row && row.analyst_id !== req.user?.analyst_id) {
     throw new HttpError(403, "You can only change incidents assigned to you");
+  }
+}
+
+/** An analyst may assign an incident only to themselves, or leave it unassigned. */
+function assertCanAssign(req: Request, analystId: number | null | undefined) {
+  if (req.user?.role === "admin" || analystId === undefined || analystId === null) return;
+  if (analystId !== req.user?.analyst_id) {
+    throw new HttpError(403, "Only an administrator can assign an incident to another analyst");
   }
 }
 
@@ -47,40 +68,54 @@ incidents.get("/", async (req, res) => {
       WHERE ($1::text IS NULL OR i.status = $1)
         AND ($2::int  IS NULL OR i.analyst_id = $2)
         AND ($3::int  IS NULL OR c.id = $3)
+        AND ${INCIDENT_SCOPE(4)}
       ORDER BY i.occurred_at DESC, i.id DESC`,
-    [filters.status ?? null, filters.analyst_id ?? null, filters.client_id ?? null],
+    [filters.status ?? null, filters.analyst_id ?? null, filters.client_id ?? null, incidentScope(req)],
   );
 });
 
 incidents.get("/:id", async (req, res) => {
-  const [row] = await query(`${SELECT_INCIDENT} WHERE i.id = $1`, [idParam(req.params.id)]);
+  const [row] = await query(`${SELECT_INCIDENT} WHERE i.id = $1 AND ${INCIDENT_SCOPE(2)}`, [
+    idParam(req.params.id),
+    incidentScope(req),
+  ]);
   if (!row) throw notFound("Incident");
   res.json(row);
 });
 
-// Audit log: everything that happened to the incident, oldest first (kept even after it is deleted)
+// Audit log: everything that happened to the incident, oldest first (kept even after it is deleted).
+// Analysts: only for incidents they may see (a deleted incident's log is for admins), and colleagues'
+// email addresses are replaced by "a colleague".
 incidents.get("/:id/history", async (req, res) => {
+  const id = idParam(req.params.id);
+  await assertCanSee(req, id);
+  const admin = req.user?.role === "admin";
   res.json(
     await query(
-      `SELECT id, changed_at, changed_by_email, action, old_status, new_status, changes
+      `SELECT id, changed_at,
+              CASE WHEN $2::boolean OR changed_by IS NULL OR changed_by = $3::uuid THEN changed_by_email
+                   ELSE 'a colleague' END AS changed_by_email,
+              action, old_status, new_status, changes
          FROM incident_events
         WHERE incident_id = $1
         ORDER BY changed_at, id`,
-      [idParam(req.params.id)],
+      [id, admin, req.user?.id ?? null],
     ),
   );
 });
 
 // F2: report an incident
 incidents.post("/", async (req, res) => {
-  res.status(201).json(await insertRow("incidents", defined(incidentSchema.parse(req.body))));
+  const data = incidentSchema.parse(req.body);
+  assertCanAssign(req, data.analyst_id);
+  res.status(201).json(await insertRow("incidents", defined(data)));
 });
 
 incidents.patch("/:id", async (req, res) => {
   const id = idParam(req.params.id);
   const data = defined(incidentSchema.partial().parse(req.body));
   await assertCanEdit(req, id);
-  // Only an admin may hand an incident over to someone else
+  // Only an admin may hand an incident over to someone else (or unassign it)
   if (req.user?.role !== "admin" && "analyst_id" in data && data.analyst_id !== req.user?.analyst_id) {
     throw new HttpError(403, "Only an administrator can reassign an incident");
   }

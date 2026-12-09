@@ -24,7 +24,8 @@ export function ClientDetail() {
   const { me } = useAuth()
 
   const client = useApi(() => api.clients.get(id), [id])
-  const risk = useApi(() => api.clients.risk(id), [id])
+  // The risk score is business-sensitive: only admins ask for it
+  const risk = useApi(() => (isAdmin ? api.clients.risk(id) : Promise.resolve(null)), [id, isAdmin])
   const assets = useApi(() => api.clients.assets(id), [id])
   const history = useApi(() => api.clients.history(id), [id])
 
@@ -64,9 +65,11 @@ export function ClientDetail() {
         <div>
           <div className="muted no-print"><Link to="/clients">← Clients</Link></div>
           <h1>{c.name}</h1>
-          <div className="subtitle">
-            Tax ID <span className="mono">{c.tax_id ?? '–'}</span> · {c.phone ?? 'no phone'} · {c.email ?? 'no email'}
-          </div>
+          {isAdmin && ( // contact details are confidential: admins only
+            <div className="subtitle">
+              Tax ID <span className="mono">{c.tax_id ?? '–'}</span> · {c.phone ?? 'no phone'} · {c.email ?? 'no email'}
+            </div>
+          )}
         </div>
         <div className="actions no-print">
           <button className="btn" onClick={() => window.print()}>Print / Save as PDF</button>
@@ -77,11 +80,11 @@ export function ClientDetail() {
       <ErrorMessage message={error} />
 
       <div className="stats">
-        <div className="stat">
+        {isAdmin && <div className="stat">
           <div className="stat-label">Risk score</div>
           <div className="stat-value">{risk.data ? risk.data.risk_score.toFixed(1) : '–'}</div>
           <div className="stat-note">sum of CVSS of the open vulnerabilities</div>
-        </div>
+        </div>}
         <div className="stat">
           <div className="stat-label">IT assets</div>
           <div className="stat-value">{assets.data?.length ?? '–'}</div>

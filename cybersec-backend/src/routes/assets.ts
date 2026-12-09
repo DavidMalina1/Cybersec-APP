@@ -12,11 +12,17 @@ export const assets = Router();
 // GET /api/assets?client_id=2    — a client's assets
 assets.get("/", async (req, res) => {
   const { ip, client_id } = req.query;
+  const clientId = client_id !== undefined ? idParam(client_id) : null;
   if (typeof ip === "string" && ip.trim()) {
-    await sendPage(res, req.query, "SELECT * FROM search_assets_by_ip($1) ORDER BY ip_address, id", [ip.trim()]);
+    // Both filters together: an IP search within one client's assets
+    await sendPage(
+      res,
+      req.query,
+      "SELECT * FROM search_assets_by_ip($1) WHERE $2::int IS NULL OR client_id = $2 ORDER BY ip_address, id",
+      [ip.trim(), clientId],
+    );
     return;
   }
-  const clientId = client_id !== undefined ? idParam(client_id) : null;
   await sendPage(
     res,
     req.query,

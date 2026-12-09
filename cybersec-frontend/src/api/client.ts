@@ -87,6 +87,7 @@ export const api = {
     list: () => request<Analyst[]>('GET', '/analysts'),
     incidents: (id: number) => request<Incident[]>('GET', `/analysts/${id}/incidents`),
     create: (data: Partial<Analyst>) => request<Analyst>('POST', '/analysts', data),
+    update: (id: number, data: Partial<Analyst>) => request<Analyst>('PATCH', `/analysts/${id}`, data),
     remove: (id: number) => request<void>('DELETE', `/analysts/${id}`),
   },
   vulnerabilities: {

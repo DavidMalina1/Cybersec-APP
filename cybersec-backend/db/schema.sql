@@ -20,11 +20,13 @@ CREATE TABLE analysts (
     id              INTEGER GENERATED ALWAYS AS IDENTITY,
     last_name       VARCHAR(50) NOT NULL,
     first_name      VARCHAR(50) NOT NULL,
-    email           VARCHAR(100),
+    email           VARCHAR(100) NOT NULL,
     specialization  VARCHAR(50),
-    CONSTRAINT analysts_pkey      PRIMARY KEY (id),
-    CONSTRAINT analysts_email_key UNIQUE (email)
+    CONSTRAINT analysts_pkey        PRIMARY KEY (id),
+    CONSTRAINT analysts_email_check CHECK (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')
 );
+-- unique regardless of capitals: "Maria@x.ro" = "maria@x.ro"
+CREATE UNIQUE INDEX analysts_email_key ON analysts (lower(email));
 
 CREATE TABLE vulnerabilities (
     id           INTEGER GENERATED ALWAYS AS IDENTITY,
@@ -224,7 +226,8 @@ CREATE OR REPLACE VIEW public.v_client_history WITH (security_invoker = true) AS
 SELECT c.id AS client_id, c.name AS client, a.id AS asset_id, a.name AS asset,
        'incident'::text AS event_type, i.occurred_at AS date,
        i.type || ': ' || coalesce(i.description, '') AS details,
-       i.severity, i.status
+       i.severity, i.status,
+       i.id AS incident_id, i.analyst_id   -- the backend hides other analysts' incidents from analysts
 FROM public.incidents i
 JOIN public.assets a  ON a.id = i.asset_id
 JOIN public.clients c ON c.id = a.client_id
@@ -232,7 +235,8 @@ UNION ALL
 SELECT c.id, c.name, a.id, a.name,
        'vulnerability', dv.detected_on::timestamp AT TIME ZONE 'Europe/Bucharest', -- that day, in Romania
        v.cve_code || ': ' || coalesce(v.description, ''),
-       'CVSS ' || v.cvss_score, dv.status
+       'CVSS ' || v.cvss_score, dv.status,
+       NULL::integer, NULL::integer
 FROM public.detected_vulnerabilities dv
 JOIN public.assets a          ON a.id = dv.asset_id
 JOIN public.clients c         ON c.id = a.client_id

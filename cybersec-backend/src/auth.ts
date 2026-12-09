@@ -1,5 +1,5 @@
 import "dotenv/config";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { HttpError } from "./errors.js";
 import { actingUser, query } from "./db.js";
@@ -75,3 +75,15 @@ export const requireRole =
 
 /** Shortcut for the routes that change the client base, the catalog and the team. */
 export const adminOnly = requireRole("admin");
+
+/**
+ * Need-to-know (analysts): which incidents the caller may see.
+ * null = every incident (admins); otherwise the analyst's id, and the caller sees the incidents
+ * assigned to that analyst plus the unassigned ones. Use with INCIDENT_SCOPE in SQL.
+ */
+export const incidentScope = (req: Request): number | null =>
+  req.user?.role === "admin" ? null : (req.user?.analyst_id ?? -1);
+
+/** SQL condition for incidentScope; "$n" is the scope parameter, "i" the incident row. */
+export const INCIDENT_SCOPE = (n: number, alias = "i") =>
+  `($${n}::int IS NULL OR ${alias}.analyst_id = $${n} OR ${alias}.analyst_id IS NULL)`;

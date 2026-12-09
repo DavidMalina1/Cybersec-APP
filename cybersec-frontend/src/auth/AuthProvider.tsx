@@ -30,6 +30,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { ignore = true; setMe(undefined) }
   }, [userId])
 
+  // Ask again when the user comes back to the tab: an admin may have changed their role meanwhile
+  // (e.g. removed their access), and the menu and buttons must follow without a reload.
+  useEffect(() => {
+    if (!userId) return
+    const refresh = () => {
+      if (document.visibilityState === 'visible') api.me().then(setMe).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [userId])
+
   const signOut = async () => {
     await supabase.auth.signOut()
   }

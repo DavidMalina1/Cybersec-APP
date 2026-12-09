@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { query } from "../db.js";
 import { HttpError } from "../errors.js";
+import { adminOnly, incidentScope, INCIDENT_SCOPE } from "../auth.js";
 
 export const reports = Router();
 
@@ -8,19 +9,26 @@ export const reports = Router();
 export const DEADLINE = `incident_due_at(i.occurred_at, i.severity) AS due_at,
        i.status <> 'resolved' AND incident_due_at(i.occurred_at, i.severity) < now() AS overdue`;
 
+// The monthly report, the risk ranking and the team workload are business-sensitive: admins only.
+// Analysts get their own work (/my-work) and the unresolved incidents they may see.
+
 // F8: incidents per month, by severity (the data behind the chart)
-reports.get("/monthly", async (_req, res) => {
+reports.get("/monthly", adminOnly, async (_req, res) => {
   res.json(await query("SELECT * FROM v_monthly_report"));
 });
 
 // Clients ranked by risk score
-reports.get("/risk", async (_req, res) => {
+reports.get("/risk", adminOnly, async (_req, res) => {
   res.json(await query("SELECT * FROM v_client_risk ORDER BY risk_score DESC"));
 });
 
-// Every incident that is not resolved yet, the most urgent deadline first
-reports.get("/open-incidents", async (_req, res) => {
-  res.json(await query(`SELECT i.*, ${DEADLINE} FROM v_open_incidents i ORDER BY due_at, id`));
+// Every incident that is not resolved yet (that the caller may see), the most urgent deadline first
+reports.get("/open-incidents", async (req, res) => {
+  res.json(
+    await query(`SELECT i.*, ${DEADLINE} FROM v_open_incidents i WHERE ${INCIDENT_SCOPE(1)} ORDER BY due_at, id`, [
+      incidentScope(req),
+    ]),
+  );
 });
 
 // Each incident with what the workload counts need. "Resolved recently" means someone set it to
@@ -65,7 +73,7 @@ reports.get("/my-work", async (req, res) => {
 });
 
 // The team's workload: one row per analyst, plus one for unassigned incidents (analyst_id null)
-reports.get("/workload", async (_req, res) => {
+reports.get("/workload", adminOnly, async (_req, res) => {
   res.json(
     await query(
       `${WORK}

@@ -6,12 +6,12 @@ import { INCIDENT_COLUMNS, MONTHLY_COLUMNS, riskColumns } from '../lib/exports'
 import { MonthlyChart } from '../components/MonthlyChart'
 import { DeadlineBadge, Empty, ErrorMessage, Loading, SeverityBadge, StatusBadge } from '../components/ui'
 import { IncidentsTable } from '../components/IncidentsTable'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth, usePermissions } from '../auth/AuthContext'
 import type { WorkloadRow } from '../api/types'
 import type { CsvColumn } from '../lib/csv'
 import { formatDate } from '../utils'
 
-// The dashboard: an analyst's own work first (counts and deadlines), then the key numbers,
+// The dashboard (analysts see only My work and the unresolved incidents they may see): an analyst's own work first (counts and deadlines), then the key numbers,
 // the monthly chart (F8), the risk ranking (the procedural part), the team's workload
 // and the incidents that are still unresolved, the most urgent deadline first.
 
@@ -19,12 +19,14 @@ import { formatDate } from '../utils'
 const riskColor = (score: number) => (score >= 20 ? 'var(--bad)' : score >= 10 ? '#d97706' : 'var(--good)')
 
 export function Dashboard() {
-  // Three independent requests; each one has its own loading state
-  const monthly = useApi(() => api.reports.monthly())
-  const risk = useApi(() => api.reports.risk())
-  const open = useApi(() => api.reports.openIncidents())
-  const workload = useApi(() => api.reports.workload())
   const { me } = useAuth()
+  const { isAdmin } = usePermissions()
+  // Independent requests, each with its own loading state. Analysts do not ask for the admin-only reports.
+  const adminReport = <T,>(load: () => Promise<T>) => () => (isAdmin ? load() : Promise.resolve(null))
+  const monthly = useApi(adminReport(() => api.reports.monthly()), [isAdmin])
+  const risk = useApi(adminReport(() => api.reports.risk()), [isAdmin])
+  const workload = useApi(adminReport(() => api.reports.workload()), [isAdmin])
+  const open = useApi(() => api.reports.openIncidents()) // for an analyst: their own and the unassigned
   const isAnalyst = me?.analyst_id != null
   const myWork = useApi(() => (isAnalyst ? api.reports.myWork() : Promise.resolve(null)), [isAnalyst])
   const overdue = open.data?.filter((i) => i.overdue).length ?? 0
@@ -40,7 +42,7 @@ export function Dashboard() {
       <div className="page-header">
         <div>
           <h1>Dashboard</h1>
-          <div className="subtitle">Security status across all clients</div>
+          <div className="subtitle">{isAdmin ? 'Security status across all clients' : 'Your work and the incidents waiting for an analyst'}</div>
         </div>
       </div>
 
@@ -66,6 +68,8 @@ export function Dashboard() {
         </section>
       )}
 
+      {/* The company-wide figures, risk scores and team workload are for admins only */}
+      {isAdmin && (<>
       <div className="stats">
         <div className="stat">
           <div className="stat-label">Monitored clients</div>
@@ -159,10 +163,11 @@ export function Dashboard() {
           </div>
         )}
       </section>
+      </>)}
 
       <section className="card">
         <div className="card-title">
-          <h2>Unresolved incidents</h2>
+          <h2>{isAdmin ? 'Unresolved incidents' : 'Unresolved incidents: yours and unassigned'}</h2>
           <ExportButton small name="unresolved incidents" rows={open.data} columns={INCIDENT_COLUMNS} />
         </div>
         <ErrorMessage message={open.error} />
