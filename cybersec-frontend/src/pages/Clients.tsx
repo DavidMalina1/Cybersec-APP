@@ -44,21 +44,24 @@ export function Clients() {
 
       <section className="card">
         <div className="toolbar">
-          <input className="search" type="search" placeholder="Search by name or tax ID…"
+          <input className="search" type="search" placeholder={isAdmin ? 'Search by name or tax ID…' : 'Search by name…'}
                  value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search clients" />
         </div>
         <ErrorMessage message={error ?? deleteError} />
         {loading && !data ? <Loading /> : !data?.length ? <Empty>No clients found.</Empty> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Tax ID</th><th>Phone</th><th>Email</th><th /></tr></thead>
+              {/* Contact details are confidential: only admins see them */}
+              <thead><tr><th>Name</th>{isAdmin && <><th>Tax ID</th><th>Phone</th><th>Email</th></>}<th /></tr></thead>
               <tbody>
                 {data.map((c) => (
                   <tr key={c.id}>
                     <td><Link to={`/clients/${c.id}`}><strong>{c.name}</strong></Link></td>
-                    <td className="mono">{c.tax_id ?? '–'}</td>
-                    <td>{c.phone ?? '–'}</td>
-                    <td>{c.email ?? '–'}</td>
+                    {isAdmin && <>
+                      <td className="mono">{c.tax_id ?? '–'}</td>
+                      <td>{c.phone ?? '–'}</td>
+                      <td>{c.email ?? '–'}</td>
+                    </>}
                     <td>
                       <div className="actions">
                         {isAdmin && <>

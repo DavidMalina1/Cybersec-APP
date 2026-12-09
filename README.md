@@ -41,7 +41,7 @@ As a security product, the app protects its own data:
 |---|---|
 | Login | Supabase Auth (email + password); public sign-up is disabled, accounts are created by an admin |
 | API | Every route checks the Supabase access token's signature (ES256, public JWKS), issuer and audience |
-| Roles | **admin** manages everything; **analyst** reads everything, reports incidents and changes only the incidents assigned to them. Enforced in the API; the UI hides what the role cannot do |
+| Roles | **admin** manages everything; **analyst** works on a need-to-know basis: their own and unassigned incidents only, no client contact details, no colleagues' emails, no risk scores or reports. Enforced in the API; the UI hides what the role cannot do |
 | Database | Row Level Security on every table, so the public Supabase API sees nothing; only the backend reads data |
 | Connection | TLS to Postgres with the server certificate verified against Supabase's root CA |
 | Browser | CORS restricted to the frontend's address; security headers (helmet) |
@@ -138,8 +138,12 @@ Open <http://localhost:5173> and log in.
 
 | | admin | analyst |
 |---|:-:|:-:|
-| View everything | ✓ | ✓ |
-| Report incidents, record scan results, mark remediated | ✓ | ✓ |
+| Clients, assets, CVE catalog, scan results | ✓ | ✓ (clients by name only) |
+| Clients' contact details (tax ID, phone, email) | ✓ | – |
+| Incidents | all | their own + unassigned |
+| Colleagues' email addresses (team list, incident history) | ✓ | – ("a colleague") |
+| Risk scores, monthly report, team workload, activity log | ✓ | – |
+| Report incidents, record scan results, mark remediated | ✓ | ✓ (incidents for themselves or unassigned) |
 | Change an incident's details or status | any | only their own |
 | Manage clients, assets, analysts, CVEs; delete records | ✓ | – |
 | Manage users and their roles | ✓ | – |
@@ -155,8 +159,8 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-129 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
-rate limits and security headers, validation and error codes, search, pagination, time zones, user
+152 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+rate limits and security headers, what analysts may not see, email validation, validation and error codes, search, pagination, time zones, user
 management, the NVD import (against a fake NVD), deadlines and workload, the risk score and the reports. They start their own throwaway PostgreSQL, so they
 never touch the real database:
 

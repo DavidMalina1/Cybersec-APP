@@ -161,7 +161,7 @@ function ScanForm({ assetId, options, onSaved, onCancel }: {
         <select value={vulnerabilityId} onChange={(e) => setVulnerabilityId(e.target.value)} required autoFocus>
           <option value="">Choose from the catalog…</option>
           {options.map((v) => (
-            <option key={v.id} value={v.id}>{v.cve_code} – {v.description} (CVSS {v.cvss_score.toFixed(1)})</option>
+            <option key={v.id} value={v.id}>{v.cve_code}{v.description ? ` – ${v.description}` : ''} (CVSS {v.cvss_score.toFixed(1)})</option>
           ))}
         </select>
       </Field>

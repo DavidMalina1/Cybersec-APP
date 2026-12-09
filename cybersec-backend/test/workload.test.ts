@@ -73,7 +73,7 @@ describe("GET /api/reports/my-work", () => {
 
 describe("GET /api/reports/workload", () => {
   it("one row per analyst, then the unassigned incidents", async () => {
-    const rows = (await as("analyst1").get("/api/reports/workload")).body;
+    const rows = (await admin().get("/api/reports/workload")).body;
     const byName = (name: string | null) => rows.find((r: { analyst: string | null }) => r.analyst === name);
     expect(byName("Andrei Popescu")).toMatchObject({ open: 2, in_progress: 0, overdue: 2 });
     expect(byName("Maria Ionescu")).toMatchObject({ open: 0, in_progress: 2, overdue: 2 });

@@ -11,16 +11,17 @@ export type DetectionStatus = 'open' | 'remediated'
 export interface Client {
   id: number
   name: string
-  tax_id: string | null
-  phone: string | null
-  email: string | null
+  // Contact details are confidential: only admins receive them (absent for analysts)
+  tax_id?: string | null
+  phone?: string | null
+  email?: string | null
 }
 
 export interface Analyst {
   id: number
   last_name: string
   first_name: string
-  email: string | null
+  email: string | null           // for analysts: null except their own (colleagues' data is confidential)
   specialization: string | null
 }
 

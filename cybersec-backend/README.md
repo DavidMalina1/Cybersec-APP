@@ -59,6 +59,8 @@ test one).
 | `test/nvd.test.ts` | NVD import against a fake NVD: score choice, long descriptions, unknown / unscored / rejected CVEs, NVD rate limit and outages |
 | `test/workload.test.ts` | deadlines by severity, overdue, my work, team workload |
 | `test/frontend.test.ts` | production mode: serving the built frontend, caching, CSP, /api untouched |
+| `test/confidential.test.ts` | what analysts may not see: client contacts, colleagues' emails, others' incidents, reports |
+| `test/validation.test.ts` | analyst emails (required, valid, domain exists, unique), dates, IP search with client filter |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
@@ -89,6 +91,7 @@ db/
     005_inet_timestamptz.sql       INET addresses, TIMESTAMPTZ incident times, faster v_client_risk
     006_user_role_events.sql       access log: user_role_events + trigger on user_roles
     007_incident_deadlines.sql     deadlines by severity: incident_sla, incident_due_at
+    008_analyst_email_and_need_to_know.sql  analysts need a valid, unique email; incident owner in v_client_history
 ```
 
 ## Authentication
@@ -116,6 +119,14 @@ CORS only allows the address(es) in `FRONTEND_URL`.
 - **Search** escapes `%` and `_` (`escape_like`), so they are matched literally.
 - **Database function errors** carry codes: `no_data_found` (P0002) becomes 404, other rules (P0001) 400.
 
+### Analyst emails
+
+Every analyst must have an email address. It is trimmed and stored in lower case, must have a valid format,
+and its domain must exist and be able to receive mail (a DNS lookup in `src/email.ts`), which catches typos
+such as `gmail.con`. If DNS cannot be reached the address is accepted, so a network problem never blocks
+anyone. Emails are unique regardless of capitals. The database enforces the same rule for new and edited
+analysts (`analysts_email_check`); analysts saved earlier without one are flagged on the Analysts page.
+
 ### Roles
 
 What a login may do is stored in the `user_roles` table (`db/migrations/002_user_roles.sql`) and read
@@ -123,8 +134,12 @@ on every request, so a change applies immediately.
 
 | | admin | analyst | no role |
 |---|---|---|---|
-| read everything (`GET`) | ✓ | ✓ | – |
-| report an incident, record a scan result, mark remediated | ✓ | ✓ | – |
+| read clients, assets, CVEs, scan results | ✓ | ✓ (clients: id and name only) | – |
+| clients' tax ID, phone, email; search by tax ID | ✓ | – | – |
+| incidents (lists, details, history, a client's history) | all | their own + unassigned (others: 404) | – |
+| colleagues' emails (`/api/analysts`, incident history) | ✓ | – (`null` / "a colleague") | – |
+| risk scores, `/reports/monthly`, `/reports/risk`, `/reports/workload` | ✓ | – | – |
+| report an incident, record a scan result, mark remediated | ✓ | ✓ (incident for themselves or unassigned) | – |
 | change an incident / its status | any | only if assigned to them | – |
 | reassign an incident to another analyst | ✓ | – | – |
 | create / edit / delete clients, assets, analysts, CVEs | ✓ | – | – |

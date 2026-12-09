@@ -8,6 +8,7 @@ import { IncidentsTable } from '../components/IncidentsTable'
 import { ErrorMessage, Field, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/Toast'
 import { emptyToNull } from '../utils'
+import { useAuth, usePermissions } from '../auth/AuthContext'
 
 // F2 (report an incident), F5 (filters) and F6 (change status).
 
@@ -26,6 +27,7 @@ export function Incidents() {
   const clients = useApi(() => api.clients.list())
   const [adding, setAdding] = useState(false)
   const toast = useToast()
+  const { isAdmin } = usePermissions()
 
   const setFilter = (f: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [f]: e.target.value })
 
@@ -34,7 +36,9 @@ export function Incidents() {
       <div className="page-header">
         <div>
           <h1>Security incidents</h1>
-          <div className="subtitle">Attacks and events reported on our clients' assets</div>
+          <div className="subtitle">
+            {isAdmin ? "Attacks and events reported on our clients' assets" : 'The incidents assigned to you and the unassigned ones'}
+          </div>
         </div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Report incident</button>
       </div>
@@ -45,10 +49,12 @@ export function Incidents() {
             <option value="">All statuses</option>
             {INCIDENT_STATUSES.map((s) => <option key={s}>{s}</option>)}
           </select>
-          <select value={filters.analyst_id} onChange={setFilter('analyst_id')} aria-label="Analyst filter">
-            <option value="">All analysts</option>
-            {analysts.data?.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}</option>)}
-          </select>
+          {isAdmin && ( // an analyst only sees their own and unassigned incidents anyway
+            <select value={filters.analyst_id} onChange={setFilter('analyst_id')} aria-label="Analyst filter">
+              <option value="">All analysts</option>
+              {analysts.data?.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}</option>)}
+            </select>
+          )}
           <select value={filters.client_id} onChange={setFilter('client_id')} aria-label="Client filter">
             <option value="">All clients</option>
             {clients.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -91,6 +97,10 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
   onCancel: () => void
 }) {
   const assets = useApi(() => api.assets.list())
+  const { me } = useAuth()
+  const { isAdmin } = usePermissions()
+  // An analyst may assign a new incident only to themselves, or leave it unassigned
+  const assignable = isAdmin ? analysts : analysts.filter((a) => a.id === me?.analyst_id)
   const [form, setForm] = useState({
     asset_id: '', analyst_id: '', type: 'phishing', severity: 'medium', occurred_at: now(), description: '',
   })
@@ -145,7 +155,7 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
       <Field label="Assigned analyst">
         <select value={form.analyst_id} onChange={set('analyst_id')}>
           <option value="">Unassigned</option>
-          {analysts.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}</option>)}
+          {assignable.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}{isAdmin ? '' : ' (me)'}</option>)}
         </select>
       </Field>
       <Field label="Description" full>

@@ -26,6 +26,14 @@ const PG_ERRORS: Record<string, { status: number; message: string }> = {
   "22P02": { status: 400, message: "Invalid format for a field" },
 };
 
+// Messages for specific database rules, clearer than the generic ones above
+const CONSTRAINT_ERRORS: Record<string, { status: number; message: string }> = {
+  analysts_email_check: { status: 400, message: "Every analyst needs a valid email address. Add one first." },
+  analysts_email_key: { status: 409, message: "Another analyst already has this email address" },
+  clients_email_key: { status: 409, message: "Another client already has this email address" },
+  clients_tax_id_key: { status: 409, message: "Another client already has this tax ID" },
+};
+
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
@@ -60,6 +68,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // Foreign key: on INSERT/UPDATE the referenced row is missing (400); on DELETE the row is still in use (409).
   if (err?.code === "23503" && /is not present/.test(err.detail ?? "")) {
     res.status(400).json({ error: "Referenced record does not exist", detail: err.detail });
+    return;
+  }
+  const byConstraint = err?.constraint && CONSTRAINT_ERRORS[err.constraint];
+  if (byConstraint) {
+    res.status(byConstraint.status).json({ error: byConstraint.message });
     return;
   }
   const known = err?.code && PG_ERRORS[err.code];

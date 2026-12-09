@@ -15,9 +15,19 @@ const momentString = z.iso.datetime({
 // An IPv4 or IPv6 address of one machine (the database stores it as INET)
 const ipAddress = z.union([z.ipv4(), z.ipv6()], { error: "Invalid IP address (e.g. 192.168.1.10)" });
 
-const dateString = z
-  .string()
-  .refine((s) => !Number.isNaN(Date.parse(s)), "Invalid date (format: 2026-11-09 or 2026-11-09T14:30)");
+// A calendar day, not in the future (a scan cannot have found something tomorrow).
+// One day of slack, so a user ahead of UTC (e.g. Romania after midnight) is not refused.
+const dateString = z.iso
+  .date({ error: "Invalid date (format: 2026-11-09)" })
+  .refine((s) => Date.parse(s) <= Date.now() + 24 * 3600_000, "The date cannot be in the future");
+
+// An email address: trimmed, lower case (Maria@x.ro = maria@x.ro), in a valid format.
+// Whether its domain exists is checked separately (src/email.ts), since that needs the network.
+const emailAddress = z
+  .string({ error: "Email is required" })
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ error: "Invalid email address (e.g. maria.ionescu@cybersec.ro)" }).max(100));
 
 export const SEVERITIES = ["low", "medium", "high", "critical"] as const;
 export const INCIDENT_STATUSES = ["open", "in progress", "resolved"] as const;
@@ -27,13 +37,13 @@ export const clientSchema = z.object({
   name: text(100),
   tax_id: optionalText(15),
   phone: optionalText(20),
-  email: z.email().max(100).nullish(),
+  email: emailAddress.nullish(),
 });
 
 export const analystSchema = z.object({
   last_name: text(50),
   first_name: text(50),
-  email: z.email().max(100).nullish(),
+  email: emailAddress, // required: every analyst must be reachable
   specialization: optionalText(50),
 });
 
@@ -52,9 +62,11 @@ export const assetSchema = z.object({
 });
 
 export const incidentSchema = z.object({
-  occurred_at: momentString.optional(),
+  occurred_at: momentString
+    .refine((s) => Date.parse(s) <= Date.now() + 5 * 60_000, "The incident cannot have happened in the future")
+    .optional(),
   type: optionalText(50),
-  description: z.string().nullish(),
+  description: z.string().trim().max(5000).nullish(),
   severity: z.enum(SEVERITIES).nullish(),
   status: z.enum(INCIDENT_STATUSES).optional(),
   asset_id: z.number().int().positive(),

@@ -10,8 +10,9 @@ const statusOf = async (id: number) =>
   (await pool.query("SELECT status, analyst_id FROM incidents WHERE id = $1", [id])).rows[0];
 
 describe("analyst", () => {
-  it("can read everything", async () => {
-    for (const url of ["/api/clients", "/api/assets", "/api/incidents", "/api/vulnerabilities", "/api/reports/risk"]) {
+  it("can read what their work needs", async () => {
+    // (what is hidden from analysts is tested in confidential.test.ts)
+    for (const url of ["/api/clients", "/api/assets", "/api/incidents", "/api/vulnerabilities", "/api/reports/my-work"]) {
       expect((await as("analyst1").get(url)).status, url).toBe(200);
     }
   });
@@ -22,12 +23,12 @@ describe("analyst", () => {
     expect((await statusOf(12)).status).toBe("resolved");
   });
 
-  it("cannot change an incident assigned to someone else", async () => {
+  it("cannot change an incident assigned to someone else (for them it does not exist: 404)", async () => {
     const res = await as("analyst1").patch("/api/incidents/11/status", { status: "resolved" });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
     expect((await statusOf(11)).status).toBe("in progress"); // unchanged
 
-    expect((await as("analyst1").patch("/api/incidents/11", { description: "x" })).status).toBe(403);
+    expect((await as("analyst1").patch("/api/incidents/11", { description: "x" })).status).toBe(404);
   });
 
   it("can edit their own incident but not hand it to someone else", async () => {
