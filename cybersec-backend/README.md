@@ -77,6 +77,9 @@ src/
   crud.ts            INSERT / UPDATE / DELETE helpers
   schemas.ts         validation of incoming data (Zod)
   errors.ts          turns errors into HTTP responses
+  email.ts           checks that an email's domain exists (DNS)
+  nvd.ts             looks up a CVE in the NVD
+  rateLimit.ts       request limits per IP and per user
   routes/            one file per resource
 certs/
   supabase-ca.crt    Supabase's root CA (public, safe to commit)
@@ -170,11 +173,11 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 
 | Method | Route | What it does | F |
 |---|---|---|---|
-| GET | `/api/clients?q=gamma` | list clients / search by name or tax ID | 4 |
+| GET | `/api/clients?q=gamma` | list clients / search by name (admins also by tax ID) | 4 |
 | GET | `/api/clients/:id` | one client | 1 |
 | GET | `/api/clients/:id/assets` | the client's assets | 1 |
 | GET | `/api/clients/:id/history` | the client's incidents + vulnerabilities | 7 |
-| GET | `/api/clients/:id/risk` | risk score (the `client_risk_score` function) | proc. |
+| GET | `/api/clients/:id/risk` | risk score, the `client_risk_score` function (admin only) | proc. |
 | POST / PATCH / DELETE | `/api/clients`, `/api/clients/:id` | create / update / delete | 1 |
 | GET | `/api/assets?ip=192.168&client_id=2` | list assets / search by IP start or subnet (`ip=10.0.0.0/8`) | 4 |
 | GET | `/api/assets/:id/vulnerabilities` | vulnerabilities found on the asset | 3 |
@@ -185,12 +188,12 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | GET | `/api/vulnerabilities` | the CVE catalog | – |
 | POST / PATCH / DELETE | `/api/vulnerabilities`, `/api/vulnerabilities/:id` | manage the catalog | – |
 | POST | `/api/vulnerabilities/import` | `{"cve_code":"CVE-2024-6387"}`: add a CVE from the NVD (201), or refresh it (200) (admin only) | NVD |
-| GET | `/api/incidents?status=open&analyst_id=1&client_id=3` | incidents, with filters | 5 |
+| GET | `/api/incidents?status=open&analyst_id=1&client_id=3` | incidents, with filters; `analyst_id=none` for the unassigned ones | 5 |
 | POST | `/api/incidents` | report an incident | 2 |
 | PATCH | `/api/incidents/:id/status` | change status (`{"status":"resolved"}`) | 6 |
 | PATCH / DELETE | `/api/incidents/:id` | update / delete | – |
 | GET | `/api/incidents/:id/history` | the incident's audit log (kept after it is deleted) | audit |
-| GET | `/api/audit?limit=100&user=email` | latest changes to all incidents (admin only) | audit |
+| GET | `/api/audit?limit=100&user=maria` | latest changes to all incidents; `user` is any part of an email (admin only) | audit |
 | GET | `/api/users` | every login with its role and linked analyst (admin only) | users |
 | PUT | `/api/users/:id/role` | give or change a role: `{"role":"admin"}` or `{"role":"analyst","analyst_id":2}` (admin only) | users |
 | DELETE | `/api/users/:id/role` | remove access; the login stays (admin only) | users |
@@ -199,11 +202,11 @@ DELETE FROM user_roles WHERE user_id = (SELECT id FROM auth.users WHERE email = 
 | POST | `/api/detections` | record a scan result | 3 |
 | PATCH | `/api/detections/:assetId/:vulnerabilityId/remediate` | mark as remediated | 6 |
 | DELETE | `/api/detections/:assetId/:vulnerabilityId` | delete a detection | – |
-| GET | `/api/reports/monthly` | incidents per month and severity (chart) | 8 |
-| GET | `/api/reports/risk` | clients ranked by risk | proc. |
-| GET | `/api/reports/open-incidents` | every unresolved incident, the most urgent deadline first | 5 |
+| GET | `/api/reports/monthly` | incidents per month and severity, for the chart (admin only) | 8 |
+| GET | `/api/reports/risk` | clients ranked by risk (admin only) | proc. |
+| GET | `/api/reports/open-incidents` | every unresolved incident the caller may see, the most urgent deadline first | 5 |
 | GET | `/api/reports/my-work` | the logged-in analyst's counts and unresolved incidents (404 if not an analyst) | SLA |
-| GET | `/api/reports/workload` | per analyst (+ unassigned): open, in progress, overdue, due in 24 h, resolved in 30 days | SLA |
+| GET | `/api/reports/workload` | per analyst (+ unassigned): open, in progress, overdue, due in 24 h, resolved in 30 days (admin only) | SLA |
 
 ### Lists and pagination
 
@@ -224,6 +227,7 @@ detection status `open` · `remediated`.
 
 ```bash
 curl -X POST http://localhost:3000/api/incidents \
+  -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{"type":"phishing","severity":"high","asset_id":2,"analyst_id":1}'
 ```
@@ -235,9 +239,9 @@ curl -X POST http://localhost:3000/api/incidents \
 | 401 | not logged in, or the session expired |
 | 413 | request body over 100 kB |
 | 429 | rate limit reached (see the `RateLimit` response header) |
-| 403 | logged in, but the role does not allow it
+| 403 | logged in, but the role does not allow it |
 | 400 | invalid data (missing field, unknown severity, CVSS > 10, ID that is not a number, referenced record missing) |
-| 404 | the resource does not exist |
+| 404 | the resource does not exist, or is another analyst's incident |
 | 409 | duplicate value (tax ID, email, CVE code) or deleting a record that is used elsewhere |
 
 Every error has the shape `{"error": "message", "details": [...]}`.
@@ -280,7 +284,8 @@ fields are stored, as `{"field": {"old": …, "new": …}}`; a created or delete
   transaction and never carries over to another request.
 - Changes made outside the API (SQL Editor, `seed.sql`) are logged too, with no user.
 - The log is **append-only**: a trigger refuses `UPDATE` and `DELETE` on it. Entries are kept after the
-  incident is deleted, including when it is removed through its asset or client.
+  incident is deleted, including when it is removed through its asset or client. The one exception: when a
+  login is deleted in Supabase, `changed_by` becomes empty; the email stays, so the log still says who it was.
 
 Role changes are logged the same way, in `user_role_events` (trigger `trg_user_roles_audit`): who gave,
 changed or removed which role for which login, with the old and new role. Also append-only, and kept

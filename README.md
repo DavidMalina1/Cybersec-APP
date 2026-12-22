@@ -13,20 +13,23 @@ It tracks each client's **IT assets**, the **vulnerabilities (CVEs)** found on t
 ## Features
 
 - **Clients, assets, analysts and a CVE catalog**: create, edit, delete, with validation on both sides
+- **Checked contact details**: emails must have a real domain (`gmail.con` is refused); a client's phone number
+  is entered with a country menu (prefix) and checked for that country
 - **CVE import from the NVD**: type a CVE code and its CVSS score and description are fetched from NIST's
   National Vulnerability Database
 - **Scan results**: record which CVEs were found on an asset, then mark them as remediated
 - **Incidents**: report phishing, malware, ransomware, DDoS, data leaks…, set the severity, assign an
-  analyst and move them through `open → in progress → resolved`
+  analyst and move them through `open → in progress → resolved`; admins assign, reassign and delete them
+  right in the table
 - **Dashboard**: incidents per month by severity (chart), unresolved incidents, and a
   **risk ranking** of clients (sum of the CVSS scores of their open vulnerabilities)
 - **Client history**: every incident and vulnerability on a client's assets, in one timeline
-- **Search**: clients by name or tax ID, assets by the start of their IP address or by a whole subnet
+- **Search**: clients by name (admins also by tax ID), assets by the start of their IP address or by a whole subnet
   (`192.168.1.0/24`)
 - **Deadlines (SLA)**: every incident must be resolved within a time set by its severity (critical 4 h,
   high 24 h, medium 3 days, low 7 days); overdue ones are flagged everywhere
 - **My work**: an analyst's dashboard shows their own counts (open, overdue, due in 24 h, resolved in
-  30 days) and their incidents, the most urgent first; a **team workload** table shows everyone's
+  30 days) and their incidents, the most urgent first; a **team workload** table (admins only) shows everyone's
 - **"My incidents"**: the open incidents assigned to each analyst
 - **Audit log**: the full history of every incident (who changed what, and when), plus an admin **Activity** page
 - **Export**: every list and report to CSV (safe to open in Excel); a client's page prints as a security
@@ -46,7 +49,7 @@ As a security product, the app protects its own data:
 | Connection | TLS to Postgres with the server certificate verified against Supabase's root CA |
 | Browser | CORS restricted to the frontend's address; security headers (helmet) |
 | Abuse | Rate limits: requests per IP, and changes per logged-in user; request bodies capped at 100 kB |
-| Audit | Every incident change and every role change logged by a database trigger with the user who made it; both logs are append-only |
+| Audit | Every incident change and every role change logged by a database trigger with the user who made it; both logs are append-only, and keep the email of a deleted login |
 | Input | Zod validation mirroring the database constraints; all SQL parameterized; search input escaped for `LIKE` |
 
 ## Tech stack
@@ -160,9 +163,9 @@ A login without a role can sign in but sees a "No access yet" page.
 ## Tests
 
 173 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
-rate limits and security headers, what analysts may not see, email and phone validation, validation and error codes, search, pagination, time zones, user
-management, the NVD import (against a fake NVD), deadlines and workload, the risk score and the reports. They start their own throwaway PostgreSQL, so they
-never touch the real database:
+rate limits and security headers, what analysts may not see, email and phone validation, error codes, search,
+pagination, time zones, user management, the NVD import (against a fake NVD), deadlines and workload, the risk
+score and the reports. They start their own throwaway PostgreSQL, so they never touch the real database:
 
 ```bash
 cd cybersec-backend
