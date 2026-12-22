@@ -20,7 +20,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 // Severity colors: the same blue scale as the chart (light to dark).
-export const SEVERITY_COLOR: Record<Severity, string> = {
+const SEVERITY_COLOR: Record<Severity, string> = {
   low: 'var(--sev-1)',
   medium: 'var(--sev-2)',
   high: 'var(--sev-3)',
@@ -71,6 +71,17 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
+    </div>
+  )
+}
+
+/** One number in a card, with its label and an optional note under it. */
+export function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: 'bad' | 'warn' }) {
+  return (
+    <div className="stat">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value" style={tone && { color: `var(--${tone})` }}>{value}</div>
+      {note && <div className="stat-note">{note}</div>}
     </div>
   )
 }

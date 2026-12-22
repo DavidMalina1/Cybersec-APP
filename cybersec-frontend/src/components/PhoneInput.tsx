@@ -20,7 +20,7 @@ export function PhoneInput({ country, national, error, onChange }: Props) {
         </select>
         <input type="tel" inputMode="tel" aria-label="Phone number" value={national} maxLength={20}
                placeholder={examplePhone(country)} aria-invalid={!!error}
-               style={error ? { borderColor: 'var(--bad)' } : undefined}
+               style={{ flex: 1, ...(error && { borderColor: 'var(--bad)' }) }}
                onChange={(e) => onChange(country, e.target.value)} />
       </div>
       {error && <div style={{ color: 'var(--bad)', fontSize: '0.8rem', marginTop: 4 }}>{error}</div>}

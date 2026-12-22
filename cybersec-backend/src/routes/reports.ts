@@ -1,13 +1,10 @@
 import { Router } from "express";
 import { query } from "../db.js";
 import { HttpError } from "../errors.js";
-import { adminOnly, incidentScope, INCIDENT_SCOPE } from "../auth.js";
+import { DEADLINE, SELECT_INCIDENT } from "../incidentSql.js";
+import { adminOnly, analystScope, INCIDENT_SCOPE } from "../auth.js";
 
 export const reports = Router();
-
-/** An incident's deadline and whether it has passed, for a query whose incident row is called "i". */
-export const DEADLINE = `incident_due_at(i.occurred_at, i.severity) AS due_at,
-       i.status <> 'resolved' AND incident_due_at(i.occurred_at, i.severity) < now() AS overdue`;
 
 // The monthly report, the risk ranking and the team workload are business-sensitive: admins only.
 // Analysts get their own work (/my-work) and the unresolved incidents they may see.
@@ -26,7 +23,7 @@ reports.get("/risk", adminOnly, async (_req, res) => {
 reports.get("/open-incidents", async (req, res) => {
   res.json(
     await query(`SELECT i.*, ${DEADLINE} FROM v_open_incidents i WHERE ${INCIDENT_SCOPE(1)} ORDER BY due_at, id`, [
-      incidentScope(req),
+      analystScope(req),
     ]),
   );
 });
@@ -36,15 +33,15 @@ reports.get("/open-incidents", async (req, res) => {
 const WORK = `
   WITH work AS (
     SELECT i.analyst_id, i.status,
-           i.status <> 'resolved' AND incident_due_at(i.occurred_at, i.severity) < now() AS overdue,
-           i.status <> 'resolved' AND incident_due_at(i.occurred_at, i.severity)
-                                      BETWEEN now() AND now() + interval '24 hours' AS due_soon,
+           i.status <> 'resolved' AND d.due_at < now() AS overdue,
+           i.status <> 'resolved' AND d.due_at BETWEEN now() AND now() + interval '24 hours' AS due_soon,
            i.status = 'resolved' AND EXISTS (
              SELECT 1 FROM incident_events e
               WHERE e.incident_id = i.id AND e.action <> 'created' AND e.new_status = 'resolved'
                 AND e.old_status IS DISTINCT FROM 'resolved' AND e.changed_at > now() - interval '30 days'
            ) AS resolved_recently
       FROM incidents i
+     CROSS JOIN LATERAL incident_due_at(i.occurred_at, i.severity) AS d(due_at)
   )`;
 const COUNTS = `
   count(*) FILTER (WHERE w.status = 'open')        AS open,
@@ -59,17 +56,7 @@ reports.get("/my-work", async (req, res) => {
   if (!analystId) throw new HttpError(404, "Your login is not linked to an analyst");
   const [[counts], queue] = await Promise.all([
     query(`${WORK} SELECT ${COUNTS} FROM work w WHERE w.analyst_id = $1`, [analystId]),
-    query(
-      `SELECT i.*, a.name AS asset, a.ip_address, c.id AS client_id, c.name AS client,
-              an.first_name || ' ' || an.last_name AS analyst, ${DEADLINE}
-         FROM incidents i
-         JOIN assets a  ON a.id = i.asset_id
-         JOIN clients c ON c.id = a.client_id
-         JOIN analysts an ON an.id = i.analyst_id
-        WHERE i.analyst_id = $1 AND i.status <> 'resolved'
-        ORDER BY due_at, i.id`,
-      [analystId],
-    ),
+    query(`${SELECT_INCIDENT} WHERE i.analyst_id = $1 AND i.status <> 'resolved' ORDER BY due_at, i.id`, [analystId]),
   ]);
   res.json({ analyst_id: analystId, counts, queue });
 });

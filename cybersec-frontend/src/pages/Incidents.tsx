@@ -1,20 +1,22 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { api } from '../api/client'
 import { INCIDENT_STATUSES, SEVERITIES, type Analyst, type Asset } from '../api/types'
 import { useApi } from '../hooks/useApi'
+import { useFields } from '../hooks/useFields'
+import { Form } from '../components/Form'
 import { ExportButton } from '../components/ExportButton'
 import { INCIDENT_COLUMNS } from '../lib/exports'
 import { IncidentsTable } from '../components/IncidentsTable'
 import { ErrorMessage, Field, Loading, Modal } from '../components/ui'
-import { useToast } from '../components/Toast'
-import { emptyToNull } from '../utils'
+import { useToast } from '../components/ToastContext'
+import { emptyToNull, localDateTime } from '../utils'
 import { useAuth, usePermissions } from '../auth/AuthContext'
 
 // F2 (report an incident), F5 (filters) and F6 (change status).
 
 export function Incidents() {
   // The filters live in one object; any change repeats the request
-  const [filters, setFilters] = useState({ status: '', analyst_id: '', client_id: '' })
+  const [filters, setFilter] = useFields({ status: '', analyst_id: '', client_id: '' })
   const incidents = useApi(
     () => api.incidents.list({
       status: filters.status,
@@ -28,8 +30,6 @@ export function Incidents() {
   const [adding, setAdding] = useState(false)
   const toast = useToast()
   const { isAdmin } = usePermissions()
-
-  const setFilter = (f: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [f]: e.target.value })
 
   return (
     <>
@@ -65,7 +65,7 @@ export function Incidents() {
         </div>
         <ErrorMessage message={incidents.error} />
         {incidents.loading && !incidents.data ? <Loading /> : incidents.data && (
-          <IncidentsTable incidents={incidents.data} onChanged={incidents.reload} />
+          <IncidentsTable incidents={incidents.data} onChanged={incidents.reload} analysts={analysts.data ?? []} />
         )}
       </section>
 
@@ -84,13 +84,6 @@ export function Incidents() {
 
 const TYPES = ['phishing', 'malware', 'ransomware', 'DDoS', 'unauthorized access', 'data leak', 'other']
 
-/** The current time in the format <input type="datetime-local"> needs: 2026-11-24T16:30 */
-function now() {
-  const d = new Date()
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
-  return d.toISOString().slice(0, 16)
-}
-
 /** F2: the incident report form. */
 function IncidentForm({ analysts, onSaved, onCancel }: {
   analysts: Analyst[]
@@ -102,45 +95,29 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
   const { isAdmin } = usePermissions()
   // An analyst may assign a new incident only to themselves, or leave it unassigned
   const assignable = isAdmin ? analysts : analysts.filter((a) => a.id === me?.analyst_id)
-  const [form, setForm] = useState({
-    asset_id: '', analyst_id: '', type: 'phishing', severity: 'medium', occurred_at: now(), description: '',
+  const [form, set] = useFields({
+    asset_id: '', analyst_id: '', type: 'phishing', severity: 'medium', occurred_at: localDateTime(), description: '',
   })
-  const [error, setError] = useState<string | null>(null)
-  const set = (f: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [f]: e.target.value })
 
   // Group the assets by client so the dropdown is easy to scan
   const byClient = new Map<string, Asset[]>()
   assets.data?.forEach((a) => byClient.set(a.client ?? '', [...(byClient.get(a.client ?? '') ?? []), a]))
 
-  // One save at a time: a double click must not record it twice
-  const [saving, setSaving] = useState(false)
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (saving) return
-    setSaving(true)
-    setError(null)
-    try {
-      await api.incidents.create({
-        ...emptyToNull(form),
-        asset_id: Number(form.asset_id),
-        analyst_id: form.analyst_id ? Number(form.analyst_id) : null,
-        // The form's time is the user's local time; send the exact moment, with its time zone
-        occurred_at: new Date(form.occurred_at).toISOString(),
-      })
-      onSaved()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(false)
-    }
+  async function submit() {
+    await api.incidents.create({
+      ...emptyToNull(form),
+      asset_id: Number(form.asset_id),
+      analyst_id: form.analyst_id ? Number(form.analyst_id) : null,
+      // The form's time is the user's local time; send the exact moment, with its time zone
+      occurred_at: new Date(form.occurred_at).toISOString(),
+    })
+    onSaved()
   }
 
   if (assets.loading) return <Loading />
 
   return (
-    <form className="form" onSubmit={submit}>
-      <div className="full"><ErrorMessage message={error ?? assets.error} /></div>
+    <Form onSubmit={submit} onCancel={onCancel} submitLabel="Record" loadError={assets.error}>
       <Field label="Affected asset *" full>
         <select value={form.asset_id} onChange={set('asset_id')} required autoFocus>
           <option value="">Choose the asset…</option>
@@ -169,10 +146,6 @@ function IncidentForm({ analysts, onSaved, onCancel }: {
       <Field label="Description" full>
         <textarea rows={3} value={form.description} onChange={set('description')} placeholder="What happened?" maxLength={5000} />
       </Field>
-      <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Record'}</button>
-      </div>
-    </form>
+    </Form>
   )
 }

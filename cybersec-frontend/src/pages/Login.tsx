@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useAction } from '../hooks/useAction'
 import { supabase } from '../lib/supabase'
 import { ErrorMessage, Field } from '../components/ui'
 
@@ -8,17 +9,15 @@ import { ErrorMessage, Field } from '../components/ui'
 export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { run, busy, error } = useAction()
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
-    setBusy(true)
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    setBusy(false)
-    // On success AuthProvider receives the new session and the app appears by itself.
-    if (error) setError(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message)
+    run(async () => {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      // On success AuthProvider receives the new session and the app appears by itself.
+      if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message)
+    })
   }
 
   return (

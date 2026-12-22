@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Client } from '../api/types'
+import { useAction } from '../hooks/useAction'
 import { useApi, useDebounce } from '../hooks/useApi'
 import { ClientForm } from '../components/ClientForm'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/ToastContext'
 import { usePermissions } from '../auth/AuthContext'
 import { PhoneText } from '../components/PhoneText'
 import { formatPhone } from '../lib/phone'
+import { isValidEmail } from '../utils'
 
 // F1 (create, update, delete) and F4 (search by name or tax ID).
 
@@ -19,24 +21,21 @@ export function Clients() {
 
   // null = the window is closed; 'new' = create; a Client object = edit
   const [editing, setEditing] = useState<Client | 'new' | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { run, busy, error: deleteError } = useAction()
   const toast = useToast()
   const { isAdmin } = usePermissions()
   // Clients saved before the contact rules, whose phone or email must be corrected
   const toFix = isAdmin
-    ? (data ?? []).filter((c) => !c.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email) || formatPhone(c.phone)?.valid === false)
+    ? (data ?? []).filter((c) => !isValidEmail(c.email) || formatPhone(c.phone)?.valid === false)
     : []
 
-  async function remove(c: Client) {
+  function remove(c: Client) {
     if (!confirm(`Delete the client "${c.name}"? Its assets, incidents and vulnerabilities will be deleted too.`)) return
-    setDeleteError(null)
-    try {
+    run(async () => {
       await api.clients.remove(c.id)
       toast('Client deleted')
       reload()
-    } catch (err) {
-      setDeleteError((err as Error).message)
-    }
+    })
   }
 
   return (
@@ -80,7 +79,7 @@ export function Clients() {
                       <div className="actions">
                         {isAdmin && <>
                           <button className="btn btn-sm" onClick={() => setEditing(c)}>Edit</button>
-                          <button className="btn btn-sm btn-danger" onClick={() => remove(c)}>Delete</button>
+                          <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(c)}>Delete</button>
                         </>}
                       </div>
                     </td>

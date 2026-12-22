@@ -75,6 +75,7 @@ src/
   db.ts              the Postgres connection (pool)
   auth.ts            checks the Supabase login token on every request
   crud.ts            INSERT / UPDATE / DELETE helpers
+  incidentSql.ts     the SELECT and deadline shared by the routes that read incidents
   schemas.ts         validation of incoming data (Zod)
   errors.ts          turns errors into HTTP responses
   email.ts           checks that an email's domain exists (DNS)
@@ -136,7 +137,7 @@ prefixes, checked with `libphonenumber-js`). It is stored in international forma
 
 Every analyst must have an email address. It is trimmed and stored in lower case, must have a valid format,
 and its domain must exist and be able to receive mail (a DNS lookup in `src/email.ts`), which catches typos
-such as `gmail.con`. If DNS cannot be reached the address is accepted, so a network problem never blocks
+such as `gmail.con`. If the system's DNS does not answer, public DNS (1.1.1.1, 8.8.8.8) is asked; if that fails too, the address is accepted, so a network problem never blocks
 anyone. Emails are unique regardless of capitals. The database enforces the same rule for new and edited
 analysts (`analysts_email_check`); analysts saved earlier without one are flagged on the Analysts page.
 

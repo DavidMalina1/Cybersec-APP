@@ -19,7 +19,16 @@ const optionalText = (max: number) =>
     .transform((s) => s || null)
     .nullish();
 // A row's ID: a positive whole number that fits the database's INTEGER
-const dbId = z.number().int().positive().max(2_147_483_647);
+export const dbId = z.number().int().positive().max(2_147_483_647);
+/** The same, from the query string, where everything is text: ?client_id=3 */
+export const queryId = z.coerce.number().pipe(dbId);
+
+/** A CVE code, e.g. CVE-2021-44228 (small letters are accepted and stored as capitals). */
+export const cveCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .pipe(z.string().regex(/^CVE-\d{4}-\d{4,}$/, "Invalid CVE code (format: CVE-2021-44228)").max(20));
 // An exact moment with its time zone, e.g. 2026-11-24T14:30:00.000Z or 2026-11-24T16:30:00+02:00
 // (a time without a zone would be ambiguous: Romanian time? UTC?)
 const momentString = z.iso.datetime({
@@ -89,11 +98,7 @@ export const analystSchema = z.object({
 });
 
 export const vulnerabilitySchema = z.object({
-  cve_code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .pipe(z.string().regex(/^CVE-\d{4}-\d{4,}$/, "Invalid CVE code (format: CVE-2021-44228)").max(20)),
+  cve_code: cveCode,
   description: optionalText(200),
   // One decimal, as CVSS scores are published (7.56 would be silently rounded by the database)
   cvss_score: z

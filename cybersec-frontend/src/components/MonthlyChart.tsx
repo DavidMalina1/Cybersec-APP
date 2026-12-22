@@ -7,10 +7,10 @@ import { formatMonth } from '../utils'
 // Stacked bars: each bar = the month's total, each segment = one severity (parts of a whole).
 
 const SERIES = [
-  { key: 'low', label: 'Low', color: '#86b6ef' },
-  { key: 'medium', label: 'Medium', color: '#3987e5' },
-  { key: 'high', label: 'High', color: '#1c5cab' },
-  { key: 'critical', label: 'Critical', color: '#0d366b' },
+  { key: 'low', label: 'Low', color: 'var(--sev-1)' },
+  { key: 'medium', label: 'Medium', color: 'var(--sev-2)' },
+  { key: 'high', label: 'High', color: 'var(--sev-3)' },
+  { key: 'critical', label: 'Critical', color: 'var(--sev-4)' },
 ] as const
 
 function MonthTooltip({ active, payload, label }: TooltipContentProps) {

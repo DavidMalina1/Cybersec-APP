@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
-import { insertRow, deleteRow, defined, sendPage } from "../crud.js";
+import { insertRow, deleteRow, sendPage } from "../crud.js";
 import { idParam } from "../errors.js";
 import { adminOnly } from "../auth.js";
-import { detectionSchema, DETECTION_STATUSES } from "../schemas.js";
+import { detectionSchema, DETECTION_STATUSES, queryId } from "../schemas.js";
 
 // The vulnerabilities found when scanning assets (the M:N link table).
 export const detections = Router();
@@ -13,7 +13,7 @@ export const detections = Router();
 detections.get("/", async (req, res) => {
   const f = z
     .object({
-      asset_id: z.coerce.number().int().positive().max(2_147_483_647).optional(),
+      asset_id: queryId.optional(),
       status: z.enum(DETECTION_STATUSES).optional(),
     })
     .parse(req.query);
@@ -34,7 +34,7 @@ detections.get("/", async (req, res) => {
 
 // F3: record a vulnerability found by a scan (admins and analysts)
 detections.post("/", async (req, res) => {
-  res.status(201).json(await insertRow("detected_vulnerabilities", defined(detectionSchema.parse(req.body))));
+  res.status(201).json(await insertRow("detected_vulnerabilities", detectionSchema.parse(req.body)));
 });
 
 // F6: mark as remediated through the mark_remediated function

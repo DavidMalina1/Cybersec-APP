@@ -1,39 +1,35 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { api } from '../api/client'
 import type { Analyst, Role, RoleEvent, UserAccount } from '../api/types'
+import { useAction } from '../hooks/useAction'
 import { useApi } from '../hooks/useApi'
-import { useAuth, usePermissions } from '../auth/AuthContext'
+import { useAuth } from '../auth/AuthContext'
+import { Form } from '../components/Form'
 import { Empty, ErrorMessage, Field, Loading, Modal } from '../components/ui'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/ToastContext'
 import { formatInstant } from '../utils'
 
 // Admins only: who may use the app. Logins are created in Supabase (Authentication -> Users);
 // here they get a role, have it changed or lose it. Every change is written to the access log.
 
 export function Users() {
-  const { isAdmin } = usePermissions()
   const { me } = useAuth()
-  const users = useApi(() => (isAdmin ? api.users.list() : Promise.resolve(null)), [isAdmin])
-  const analysts = useApi(() => (isAdmin ? api.analysts.list() : Promise.resolve(null)), [isAdmin])
-  const events = useApi(() => (isAdmin ? api.users.events(50) : Promise.resolve(null)), [isAdmin])
+  const users = useApi(api.users.list)
+  const analysts = useApi(api.analysts.list)
+  const events = useApi(() => api.users.events(50))
   const [editing, setEditing] = useState<UserAccount | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { run, busy, error } = useAction()
   const toast = useToast()
-
-  if (!isAdmin) return <ErrorMessage message="Only an administrator can manage users." />
 
   const reload = () => { users.reload(); events.reload() }
 
-  async function removeAccess(u: UserAccount) {
+  function removeAccess(u: UserAccount) {
     if (!confirm(`Remove all access for ${u.email}? They will still be able to log in, but will see nothing.`)) return
-    try {
-      setError(null)
+    run(async () => {
       await api.users.removeRole(u.id)
       toast('Access removed')
       reload()
-    } catch (err) {
-      setError((err as Error).message)
-    }
+    })
   }
 
   return (
@@ -66,7 +62,7 @@ export function Users() {
                         {self ? <span className="muted" style={{ fontSize: '0.85rem' }}>cannot change your own role</span> : (
                           <div className="actions">
                             <button className="btn btn-sm" onClick={() => setEditing(u)}>{u.role ? 'Change role' : 'Give access'}</button>
-                            {u.role && <button className="btn btn-sm btn-danger" onClick={() => removeAccess(u)}>Remove access</button>}
+                            {u.role && <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => removeAccess(u)}>Remove access</button>}
                           </div>
                         )}
                       </td>
@@ -142,28 +138,14 @@ function RoleForm({ user, users, analysts, onSaved, onCancel }: {
   const free = analysts.filter((a) => !taken.has(a.id))
   const [role, setRole] = useState<Role>(user.role ?? 'analyst')
   const [analystId, setAnalystId] = useState<number | ''>(user.analyst_id ?? '')
-  const [error, setError] = useState<string | null>(null)
 
-  // One save at a time: a double click must not record it twice
-  const [saving, setSaving] = useState(false)
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (saving) return
-    setSaving(true)
-    try {
-      await api.users.setRole(user.id, role, role === 'analyst' ? Number(analystId) : undefined)
-      onSaved()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(false)
-    }
+  async function submit() {
+    await api.users.setRole(user.id, role, role === 'analyst' ? Number(analystId) : undefined)
+    onSaved()
   }
 
   return (
-    <form className="form" onSubmit={submit}>
-      <div className="full"><ErrorMessage message={error} /></div>
+    <Form onSubmit={submit} onCancel={onCancel}>
       <Field label="Role *" full>
         <select value={role} onChange={(e) => setRole(e.target.value as Role)} autoFocus>
           <option value="analyst">Analyst: their own and unassigned incidents; no client contacts or reports</option>
@@ -181,10 +163,6 @@ function RoleForm({ user, users, analysts, onSaved, onCancel }: {
       {role === 'analyst' && !free.length && (
         <div className="full muted">Every analyst is already linked to a login. Add an analyst first.</div>
       )}
-      <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-      </div>
-    </form>
+    </Form>
   )
 }

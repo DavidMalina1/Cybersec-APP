@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
-import { z, ZodError } from "zod";
+import { ZodError } from "zod";
 
 /** An error with an HTTP status code, thrown from routes (e.g. 404 when a row does not exist). */
 export class HttpError extends Error {
@@ -44,6 +44,8 @@ const CONSTRAINT_ERRORS: Record<string, { status: number; message: string }> = {
   assets_ip_address_check: { status: 400, message: "Enter one machine's IP address, not a subnet" },
   vulnerabilities_cve_code_check: { status: 400, message: "Invalid CVE code (format: CVE-2021-44228)" },
   vulnerabilities_cve_code_key: { status: 409, message: "This CVE is already in the catalog" },
+  detected_vulnerabilities_pkey: { status: 409, message: "This CVE is already recorded on this asset" },
+  user_roles_analyst_id_key: { status: 409, message: "This analyst is already linked to another login" },
   user_roles_admin_check: { status: 400, message: "An administrator is not linked to an analyst" },
 };
 

@@ -1,5 +1,4 @@
 import pg from "pg";
-import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath } from "node:url";

@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Outlet, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { Dashboard } from './pages/Dashboard'
 import { Clients } from './pages/Clients'
@@ -12,8 +12,8 @@ import { Login } from './pages/Login'
 import { NoAccess } from './pages/NoAccess'
 import { Activity } from './pages/Activity'
 import { Users } from './pages/Users'
-import { Loading } from './components/ui'
-import { useAuth } from './auth/AuthContext'
+import { ErrorMessage, Loading } from './components/ui'
+import { useAuth, usePermissions } from './auth/AuthContext'
 
 // The application's routes: each address in the browser shows one page.
 // ":id" is a parameter, read inside the page with useParams().
@@ -35,10 +35,18 @@ export function App() {
         <Route path="/incidents" element={<Incidents />} />
         <Route path="/analysts" element={<Analysts />} />
         <Route path="/vulnerabilities" element={<Vulnerabilities />} />
-        <Route path="/activity" element={<Activity />} />
-        <Route path="/users" element={<Users />} />
+        <Route element={<AdminOnly />}>
+          <Route path="/activity" element={<Activity />} />
+          <Route path="/users" element={<Users />} />
+        </Route>
         <Route path="*" element={<h1>Page not found</h1>} />
       </Route>
     </Routes>
   )
+}
+
+/** Wraps the admin pages (the backend refuses an analyst's requests anyway). */
+function AdminOnly() {
+  const { isAdmin } = usePermissions()
+  return isAdmin ? <Outlet /> : <ErrorMessage message="Only an administrator can see this page." />
 }

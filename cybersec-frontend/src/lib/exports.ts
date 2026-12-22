@@ -1,5 +1,5 @@
 // The columns of each CSV export, in one place. Dates are local and sortable (csvDateTime).
-import type { AuditEntry, Asset, ClientRisk, HistoryEvent, Incident, MonthlyReport, Vulnerability } from '../api/types'
+import type { AuditEntry, Asset, ClientRisk, HistoryEvent, Incident, MonthlyReport, Vulnerability, WorkloadRow } from '../api/types'
 import { csvDateTime, type CsvColumn } from './csv'
 import { describeEvent } from '../utils'
 
@@ -35,13 +35,22 @@ export const VULNERABILITY_COLUMNS: CsvColumn<Vulnerability>[] = [
 ]
 
 /** The risk ranking, with each client's position (the list arrives sorted by risk, highest first). */
-export const riskColumns = (rows: readonly ClientRisk[]): CsvColumn<ClientRisk>[] => [
-  { header: 'Rank', value: (c) => rows.indexOf(c) + 1 },
+export const RISK_COLUMNS: CsvColumn<ClientRisk>[] = [
+  { header: 'Rank', value: (_c, i) => i + 1 },
   { header: 'Client', value: (c) => c.name },
   { header: 'Tax ID', value: (c) => c.tax_id },
   { header: 'Assets', value: (c) => c.asset_count },
   { header: 'Open vulnerabilities', value: (c) => c.open_vulnerabilities },
   { header: 'Risk score', value: (c) => c.risk_score },
+]
+
+export const WORKLOAD_COLUMNS: CsvColumn<WorkloadRow>[] = [
+  { header: 'Analyst', value: (w) => w.analyst ?? 'Unassigned' },
+  { header: 'Open', value: (w) => w.open },
+  { header: 'In progress', value: (w) => w.in_progress },
+  { header: 'Overdue', value: (w) => w.overdue },
+  { header: 'Due in 24 h', value: (w) => w.due_soon },
+  { header: 'Resolved, last 30 days', value: (w) => w.resolved_30d },
 ]
 
 export const MONTHLY_COLUMNS: CsvColumn<MonthlyReport>[] = [

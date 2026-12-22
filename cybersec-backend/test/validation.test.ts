@@ -1,7 +1,7 @@
 // Analyst emails (required, valid, domain exists, unique regardless of capitals) and other input rules.
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { as, resetDb } from "./helpers.js";
-import { assertEmailDomainExists, type DnsLookup } from "../src/email.js";
+import { assertEmailDomainExists, withFallback, type DnsLookup } from "../src/email.js";
 
 beforeEach(resetDb);
 const admin = () => as("admin");
@@ -63,6 +63,17 @@ describe("the email domain check (fake DNS)", () => {
   it("does not block anyone when DNS itself is unreachable", async () => {
     const timeout = () => Promise.reject(Object.assign(new Error("timeout"), { code: "ETIMEOUT" }));
     await expect(assertEmailDomainExists("a@cybersec.ro", dns(timeout))).resolves.toBeUndefined();
+    await expect(assertEmailDomainExists("a@cybersec.ro", withFallback(dns(timeout), dns(timeout)))).resolves.toBeUndefined();
+  });
+
+  it("asks the second DNS server only when the first gives no answer", async () => {
+    const refused = () => Promise.reject(Object.assign(new Error(), { code: "ECONNREFUSED" }));
+    const found = async () => [{ exchange: "mx" }];
+    const noServer = dns(refused, refused);
+    await expect(assertEmailDomainExists("a@gmail.con", withFallback(noServer, dns(missing)))).rejects.toMatchObject({ status: 400 });
+    await expect(assertEmailDomainExists("a@cybersec.ro", withFallback(noServer, dns(found)))).resolves.toBeUndefined();
+    // "No such domain" is an answer: the second server is not asked
+    await expect(assertEmailDomainExists("a@gmail.con", withFallback(dns(missing), dns(found)))).rejects.toMatchObject({ status: 400 });
   });
 });
 

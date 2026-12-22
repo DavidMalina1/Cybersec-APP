@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
+import { useAction } from '../hooks/useAction'
 import { useApi } from '../hooks/useApi'
 import { AssetForm } from '../components/AssetForm'
 import { ClientForm } from '../components/ClientForm'
-import { CvssBadge, Empty, ErrorMessage, Loading, Modal, SeverityBadge, StatusBadge } from '../components/ui'
-import { useToast } from '../components/Toast'
-import type { Severity } from '../api/types'
+import { CvssBadge, Empty, ErrorMessage, Loading, Modal, SeverityBadge, Stat, StatusBadge } from '../components/ui'
+import { useToast } from '../components/ToastContext'
+import type { Client, Severity } from '../api/types'
 import { formatDate, formatInstant } from '../utils'
 import { useAuth, usePermissions } from '../auth/AuthContext'
 import { ExportButton } from '../components/ExportButton'
@@ -26,12 +27,12 @@ export function ClientDetail() {
 
   const client = useApi(() => api.clients.get(id), [id])
   // The risk score is business-sensitive: only admins ask for it
-  const risk = useApi(() => (isAdmin ? api.clients.risk(id) : Promise.resolve(null)), [id, isAdmin])
+  const risk = useApi(isAdmin ? () => api.clients.risk(id) : null, [id, isAdmin])
   const assets = useApi(() => api.clients.assets(id), [id])
   const history = useApi(() => api.clients.history(id), [id])
 
   const [dialog, setDialog] = useState<'client' | 'asset' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { run, busy, error } = useAction()
   // When the page is printed (button or Ctrl+P), the report heading shows that moment.
   // flushSync draws it before the browser takes the print snapshot.
   const [printedAt, setPrintedAt] = useState<string | null>(null)
@@ -41,16 +42,13 @@ export function ClientDetail() {
     return () => window.removeEventListener('beforeprint', stamp)
   }, [])
 
-  async function remove() {
-    if (!client.data || !confirm(`Delete the client "${client.data.name}" and everything that belongs to it?`)) return
-    setError(null)
-    try {
+  function remove(c: Client) {
+    if (!confirm(`Delete the client "${c.name}" and everything that belongs to it?`)) return
+    run(async () => {
       await api.clients.remove(id)
       toast('Client deleted')
       navigate('/clients') // back to the list
-    } catch (err) {
-      setError((err as Error).message)
-    }
+    })
   }
 
   if (client.loading) return <Loading />
@@ -75,25 +73,15 @@ export function ClientDetail() {
         <div className="actions no-print">
           <button className="btn" onClick={() => window.print()}>Print / Save as PDF</button>
           {isAdmin && <button className="btn" onClick={() => setDialog('client')}>Edit</button>}
-          {isAdmin && <button className="btn btn-danger" onClick={remove}>Delete</button>}
+          {isAdmin && <button className="btn btn-danger" disabled={busy} onClick={() => remove(c)}>Delete</button>}
         </div>
       </div>
       <ErrorMessage message={error} />
 
       <div className="stats">
-        {isAdmin && <div className="stat">
-          <div className="stat-label">Risk score</div>
-          <div className="stat-value">{risk.data ? risk.data.risk_score.toFixed(1) : '–'}</div>
-          <div className="stat-note">sum of CVSS of the open vulnerabilities</div>
-        </div>}
-        <div className="stat">
-          <div className="stat-label">IT assets</div>
-          <div className="stat-value">{assets.data?.length ?? '–'}</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Events in history</div>
-          <div className="stat-value">{history.data?.length ?? '–'}</div>
-        </div>
+        {isAdmin && <Stat label="Risk score" value={risk.data?.risk_score.toFixed(1) ?? '–'} note="sum of CVSS of the open vulnerabilities" />}
+        <Stat label="IT assets" value={assets.data?.length ?? '–'} />
+        <Stat label="Events in history" value={history.data?.length ?? '–'} />
       </div>
 
       <section className="card">

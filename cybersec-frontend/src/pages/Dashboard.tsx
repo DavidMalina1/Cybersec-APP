@@ -2,18 +2,16 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import { ExportButton } from '../components/ExportButton'
-import { INCIDENT_COLUMNS, MONTHLY_COLUMNS, riskColumns } from '../lib/exports'
+import { INCIDENT_COLUMNS, MONTHLY_COLUMNS, RISK_COLUMNS, WORKLOAD_COLUMNS } from '../lib/exports'
 import { MonthlyChart } from '../components/MonthlyChart'
-import { DeadlineBadge, Empty, ErrorMessage, Loading, SeverityBadge, StatusBadge } from '../components/ui'
+import { DeadlineBadge, Empty, ErrorMessage, Loading, SeverityBadge, Stat, StatusBadge } from '../components/ui'
 import { IncidentsTable } from '../components/IncidentsTable'
 import { useAuth, usePermissions } from '../auth/AuthContext'
-import type { WorkloadRow } from '../api/types'
-import type { CsvColumn } from '../lib/csv'
 import { formatDate } from '../utils'
 
-// The dashboard (analysts see only My work and the unresolved incidents they may see): an analyst's own work first (counts and deadlines), then the key numbers,
-// the monthly chart (F8), the risk ranking (the procedural part), the team's workload
-// and the incidents that are still unresolved, the most urgent deadline first.
+// The dashboard. Analysts: their own work (counts and deadlines) and the unresolved incidents they may see.
+// Admins: the key numbers, the monthly chart (F8), the risk ranking (the procedural part), the team's
+// workload and every unresolved incident, the most urgent deadline first.
 
 /** Risk bar color: red from 20 up, orange from 10. */
 const riskColor = (score: number) => (score >= 20 ? 'var(--bad)' : score >= 10 ? '#d97706' : 'var(--good)')
@@ -22,13 +20,12 @@ export function Dashboard() {
   const { me } = useAuth()
   const { isAdmin } = usePermissions()
   // Independent requests, each with its own loading state. Analysts do not ask for the admin-only reports.
-  const adminReport = <T,>(load: () => Promise<T>) => () => (isAdmin ? load() : Promise.resolve(null))
-  const monthly = useApi(adminReport(() => api.reports.monthly()), [isAdmin])
-  const risk = useApi(adminReport(() => api.reports.risk()), [isAdmin])
-  const workload = useApi(adminReport(() => api.reports.workload()), [isAdmin])
-  const open = useApi(() => api.reports.openIncidents()) // for an analyst: their own and the unassigned
+  const monthly = useApi(isAdmin ? api.reports.monthly : null, [isAdmin])
+  const risk = useApi(isAdmin ? api.reports.risk : null, [isAdmin])
+  const workload = useApi(isAdmin ? api.reports.workload : null, [isAdmin])
+  const open = useApi(api.reports.openIncidents) // for an analyst: their own and the unassigned
   const isAnalyst = me?.analyst_id != null
-  const myWork = useApi(() => (isAnalyst ? api.reports.myWork() : Promise.resolve(null)), [isAnalyst])
+  const myWork = useApi(isAnalyst ? api.reports.myWork : null, [isAnalyst])
   const overdue = open.data?.filter((i) => i.overdue).length ?? 0
 
   // The numbers in the cards are computed from the data we already have
@@ -53,15 +50,15 @@ export function Dashboard() {
           {myWork.data && (
             <>
               <div className="stats">
-                <MiniStat label="Open" value={myWork.data.counts.open} />
-                <MiniStat label="In progress" value={myWork.data.counts.in_progress} />
-                <MiniStat label="Overdue" value={myWork.data.counts.overdue} tone={myWork.data.counts.overdue ? 'bad' : undefined} />
-                <MiniStat label="Due in 24 h" value={myWork.data.counts.due_soon} tone={myWork.data.counts.due_soon ? 'warn' : undefined} />
-                <MiniStat label="Resolved, last 30 days" value={myWork.data.counts.resolved_30d} />
+                <Stat label="Open" value={myWork.data.counts.open} />
+                <Stat label="In progress" value={myWork.data.counts.in_progress} />
+                <Stat label="Overdue" value={myWork.data.counts.overdue} tone={myWork.data.counts.overdue ? 'bad' : undefined} />
+                <Stat label="Due in 24 h" value={myWork.data.counts.due_soon} tone={myWork.data.counts.due_soon ? 'warn' : undefined} />
+                <Stat label="Resolved, last 30 days" value={myWork.data.counts.resolved_30d} />
               </div>
               {!myWork.data.queue.length
                 ? <Empty>Nothing waiting for you. Everything assigned to you is resolved.</Empty>
-                : <IncidentsTable incidents={myWork.data.queue} hideAnalyst
+                : <IncidentsTable incidents={myWork.data.queue}
                                   onChanged={() => { myWork.reload(); open.reload(); workload.reload() }} />}
             </>
           )}
@@ -71,24 +68,11 @@ export function Dashboard() {
       {/* The company-wide figures, risk scores and team workload are for admins only */}
       {isAdmin && (<>
       <div className="stats">
-        <div className="stat">
-          <div className="stat-label">Monitored clients</div>
-          <div className="stat-value">{risk.data?.length ?? '–'}</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Unresolved incidents</div>
-          <div className="stat-value">{open.data?.length ?? '–'}</div>
-          <div className="stat-note">{critical} critical · <span style={overdue ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>{overdue} overdue</span></div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Open vulnerabilities</div>
-          <div className="stat-value">{risk.data ? totalVulns : '–'}</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Highest risk</div>
-          <div className="stat-value">{top ? top.risk_score.toFixed(1) : '–'}</div>
-          <div className="stat-note">{top?.name}</div>
-        </div>
+        <Stat label="Monitored clients" value={risk.data?.length ?? '–'} />
+        <Stat label="Unresolved incidents" value={open.data?.length ?? '–'}
+              note={<>{critical} critical · <span style={overdue ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>{overdue} overdue</span></>} />
+        <Stat label="Open vulnerabilities" value={risk.data ? totalVulns : '–'} />
+        <Stat label="Highest risk" value={top ? top.risk_score.toFixed(1) : '–'} note={top?.name} />
       </div>
 
       <div className="grid-2">
@@ -104,7 +88,7 @@ export function Dashboard() {
         <section className="card">
           <div className="card-title">
             <h2>Risk ranking</h2>
-            <ExportButton small name="risk ranking" rows={risk.data} columns={riskColumns(risk.data ?? [])} />
+            <ExportButton small name="risk ranking" rows={risk.data} columns={RISK_COLUMNS} />
           </div>
           <p className="muted" style={{ marginTop: -6, fontSize: '0.85rem' }}>
             Sum of the CVSS scores of open vulnerabilities (the <span className="mono">client_risk_score</span> function)
@@ -194,24 +178,5 @@ export function Dashboard() {
         )}
       </section>
     </>
-  )
-}
-
-const WORKLOAD_COLUMNS: CsvColumn<WorkloadRow>[] = [
-  { header: 'Analyst', value: (w) => w.analyst ?? 'Unassigned' },
-  { header: 'Open', value: (w) => w.open },
-  { header: 'In progress', value: (w) => w.in_progress },
-  { header: 'Overdue', value: (w) => w.overdue },
-  { header: 'Due in 24 h', value: (w) => w.due_soon },
-  { header: 'Resolved, last 30 days', value: (w) => w.resolved_30d },
-]
-
-function MiniStat({ label, value, tone }: { label: string; value: number; tone?: 'bad' | 'warn' }) {
-  const color = tone === 'bad' ? 'var(--bad)' : tone === 'warn' ? 'var(--warn)' : undefined
-  return (
-    <div className="stat">
-      <div className="stat-label">{label}</div>
-      <div className="stat-value" style={{ color }}>{value}</div>
-    </div>
   )
 }

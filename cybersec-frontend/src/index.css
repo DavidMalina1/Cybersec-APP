@@ -45,7 +45,7 @@ a:hover { text-decoration: underline; }
 .layout { display: flex; min-height: 100vh; }
 .sidebar {
   width: 230px; flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-text);
-  padding: 20px 12px; position: sticky; top: 0; height: 100vh;
+  padding: 20px 12px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
 }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 1.05rem; padding: 0 8px 22px; }
 .brand img { width: 28px; height: 28px; }
@@ -107,14 +107,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #bfd3fb; border-c
 .search { min-width: 280px; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .form .full { grid-column: 1 / -1; }
-.field { display: flex; flex-direction: column; gap: 5px; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field input, .field select, .field textarea { min-width: 0; } /* never wider than the form */
 .field label { font-size: 0.85rem; font-weight: 600; }
 .form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 /* ---------- Messages ---------- */
 .alert { padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; }
 .alert-error { background: var(--bad-bg); color: var(--bad); }
-.alert-success { background: var(--good-bg); color: var(--good); }
 .empty { color: var(--text-2); padding: 18px 0; text-align: center; }
 .loading { color: var(--text-2); padding: 18px 0; }
 
@@ -134,7 +134,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #bfd3fb; border-c
 .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
 /* The logged-in user, at the bottom of the menu */
-.sidebar { display: flex; flex-direction: column; }
 .user-box { margin-top: auto; padding: 16px 8px 0; border-top: 1px solid #1f2937; display: flex; flex-direction: column; gap: 8px; }
 .user-email { color: var(--sidebar-text); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-role { color: #9ca3af; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .05em; margin-top: -6px; }

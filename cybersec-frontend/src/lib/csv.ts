@@ -4,9 +4,11 @@
 // would run as a formula when the file is opened in Excel or LibreOffice (e.g. an incident description
 // "=HYPERLINK(...)"). Such text cells get a leading apostrophe, as OWASP recommends; numbers are left alone.
 
+import { localDate, localDateTime } from '../utils'
+
 export interface CsvColumn<T> {
   header: string
-  value: (row: T) => string | number | boolean | null | undefined
+  value: (row: T, index: number) => string | number | boolean | null | undefined
 }
 
 // (also after leading spaces or line breaks, which spreadsheets skip: " =HYPERLINK(...)")
@@ -23,24 +25,21 @@ export function csvCell(value: string | number | boolean | null | undefined): st
 /** The whole file: a header row, then one line per row (RFC 4180, CRLF line endings). */
 export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): string {
   const lines = [columns.map((c) => csvCell(c.header)).join(',')]
-  for (const row of rows) lines.push(columns.map((c) => csvCell(c.value(row))).join(','))
+  rows.forEach((row, i) => lines.push(columns.map((c) => csvCell(c.value(row, i))).join(',')))
   return lines.join('\r\n') + '\r\n'
 }
 
 /** "incidents" → "incidents-2026-12-04.csv" (today, local date) */
 export function csvFilename(name: string, today = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
   const slug = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  return `${slug || 'export'}-${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}.csv`
+  return `${slug || 'export'}-${localDate(today)}.csv`
 }
 
 /** An exact moment as a local, sortable date-time: "2026-07-04T06:15:00.000Z" → "2026-07-04 09:15" in Romania. */
 export function csvDateTime(iso: string | null | undefined): string {
   if (!iso) return ''
   if (!/T/.test(iso)) return iso // a plain date ("2026-07-04") stays as it is
-  const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return localDateTime(new Date(iso)).replace('T', ' ')
 }
 
 /** Builds the file and has the browser save it. The BOM makes Excel read the text as UTF-8 (ă, î, ș, ț). */

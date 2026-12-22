@@ -6,7 +6,7 @@ import { ExportButton } from '../components/ExportButton'
 import { ASSET_COLUMNS } from '../lib/exports'
 import { AssetForm } from '../components/AssetForm'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/ToastContext'
 import { usePermissions } from '../auth/AuthContext'
 
 // The list of every IT asset, with search by IP address (F4).

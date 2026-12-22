@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
-import { insertRow, updateRow, deleteRow, getById, defined, sendPage } from "../crud.js";
+import { insertRow, updateRow, deleteRow, getById, sendPage } from "../crud.js";
 import { idParam } from "../errors.js";
-import { CVE_PATTERN, fetchCve } from "../nvd.js";
+import { fetchCve } from "../nvd.js";
 import { adminOnly } from "../auth.js";
-import { vulnerabilitySchema } from "../schemas.js";
+import { cveCode, vulnerabilitySchema } from "../schemas.js";
 
 // The catalog of known vulnerabilities (CVEs), independent of clients.
 export const vulnerabilities = Router();
@@ -17,16 +17,7 @@ vulnerabilities.get("/", async (req, res) => {
 // POST /api/vulnerabilities/import {"cve_code":"CVE-2021-44228"}
 // Looks the CVE up in the NVD and adds it to the catalog (201), or refreshes it if it is already there (200).
 vulnerabilities.post("/import", adminOnly, async (req, res) => {
-  const { cve_code } = z
-    .object({
-      cve_code: z
-        .string()
-        .trim()
-        .toUpperCase()
-        .regex(CVE_PATTERN, "Must look like CVE-2021-44228")
-        .max(20),
-    })
-    .parse(req.body);
+  const { cve_code } = z.object({ cve_code: cveCode }).parse(req.body);
   const cve = await fetchCve(cve_code);
   const [row] = await query<Record<string, unknown> & { inserted: boolean }>(
     `INSERT INTO vulnerabilities (cve_code, description, cvss_score) VALUES ($1, $2, $3)
@@ -43,12 +34,12 @@ vulnerabilities.get("/:id", async (req, res) => {
 });
 
 vulnerabilities.post("/", adminOnly, async (req, res) => {
-  const data = defined(vulnerabilitySchema.parse(req.body));
+  const data = vulnerabilitySchema.parse(req.body);
   res.status(201).json(await insertRow("vulnerabilities", data));
 });
 
 vulnerabilities.patch("/:id", adminOnly, async (req, res) => {
-  const data = defined(vulnerabilitySchema.partial().parse(req.body));
+  const data = vulnerabilitySchema.partial().parse(req.body);
   res.json(await updateRow("vulnerabilities", { id: idParam(req.params.id) }, data, "Vulnerability"));
 });
 

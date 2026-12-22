@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import type { Asset } from '../api/types'
 import { useApi } from '../hooks/useApi'
+import { useFields } from '../hooks/useFields'
 import { emptyToNull } from '../utils'
-import { ErrorMessage, Field } from './ui'
+import { Form } from './Form'
+import { Field } from './ui'
 
 const TYPES = ['server', 'workstation', 'router', 'firewall', 'website', 'other']
 
@@ -18,37 +19,24 @@ interface Props {
 export function AssetForm({ asset, clientId, onSaved, onCancel }: Props) {
   const fixedClient = asset?.client_id ?? clientId
   // The client list is loaded only if the user has to pick the client
-  const clients = useApi(() => (fixedClient ? Promise.resolve([]) : api.clients.list()), [fixedClient])
+  const clients = useApi(fixedClient ? null : () => api.clients.list(), [fixedClient])
 
-  const [form, setForm] = useState({
+  const [form, set] = useFields({
     name: asset?.name ?? '',
     type: asset ? (asset.type ?? '') : 'server',
     ip_address: asset?.ip_address ?? '',
     operating_system: asset?.operating_system ?? '',
     client_id: fixedClient ? String(fixedClient) : '',
   })
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const set = (f: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [f]: e.target.value })
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    setSaving(true)
-    setError(null)
-    try {
-      // client_id comes from the <select> as text; the backend expects a number
-      const data = { ...emptyToNull(form), client_id: Number(form.client_id) }
-      onSaved(asset ? await api.assets.update(asset.id, data) : await api.assets.create(data))
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(false)
-    }
+  async function submit() {
+    // client_id comes from the <select> as text; the backend expects a number
+    const data = { ...emptyToNull(form), client_id: Number(form.client_id) }
+    onSaved(asset ? await api.assets.update(asset.id, data) : await api.assets.create(data))
   }
 
   return (
-    <form className="form" onSubmit={submit}>
-      <div className="full"><ErrorMessage message={error ?? clients.error} /></div>
+    <Form onSubmit={submit} onCancel={onCancel} loadError={clients.error}>
       <Field label="Name *" full>
         <input value={form.name} onChange={set('name')} required maxLength={100} autoFocus placeholder="Database server" />
       </Field>
@@ -72,10 +60,6 @@ export function AssetForm({ asset, clientId, onSaved, onCancel }: Props) {
       <Field label="Operating system" full>
         <input value={form.operating_system} onChange={set('operating_system')} maxLength={50} placeholder="Ubuntu 22.04" />
       </Field>
-      <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-      </div>
-    </form>
+    </Form>
   )
 }

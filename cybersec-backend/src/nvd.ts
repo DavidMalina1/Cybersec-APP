@@ -5,8 +5,6 @@ import { HttpError } from "./errors.js";
 
 const NVD_URL = () => process.env.NVD_API_URL ?? "https://services.nvd.nist.gov/rest/json/cves/2.0";
 
-export const CVE_PATTERN = /^CVE-\d{4}-\d{4,}$/;
-
 interface CvssMetric {
   type?: string; // "Primary" (scored by NVD) or "Secondary" (by another source)
   cvssData?: { baseScore?: number; version?: string };

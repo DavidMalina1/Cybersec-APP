@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Vulnerability } from '../api/types'
+import type { Asset, Vulnerability } from '../api/types'
+import { useAction } from '../hooks/useAction'
 import { useApi } from '../hooks/useApi'
+import { Form } from '../components/Form'
 import { AssetForm } from '../components/AssetForm'
 import { CvssBadge, Empty, ErrorMessage, Field, Loading, Modal, StatusBadge } from '../components/ui'
-import { useToast } from '../components/Toast'
-import { formatDate, localToday } from '../utils'
+import { useToast } from '../components/ToastContext'
+import { formatDate, localDate } from '../utils'
 import { usePermissions } from '../auth/AuthContext'
 
 // An asset's page: the vulnerabilities found by scans (F3) and their remediation (F6).
@@ -22,42 +24,33 @@ export function AssetDetail() {
   const catalog = useApi(() => api.vulnerabilities.list())
 
   const [dialog, setDialog] = useState<'asset' | 'scan' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { run, busy, error } = useAction()
 
-  async function remediate(vulnerabilityId: number, cve: string) {
-    setError(null)
-    try {
+  function remediate(vulnerabilityId: number, cve: string) {
+    run(async () => {
       await api.detections.remediate(id, vulnerabilityId) // calls the mark_remediated function in the database
       toast(`${cve} marked as remediated`)
       vulns.reload()
-    } catch (err) {
-      setError((err as Error).message)
-    }
+    })
   }
 
   // A scan result recorded by mistake (admins only; remediated is the normal way out)
-  async function removeDetection(vulnerabilityId: number, cve: string) {
+  function removeDetection(vulnerabilityId: number, cve: string) {
     if (!confirm(`Delete the scan result ${cve} on this asset?`)) return
-    setError(null)
-    try {
+    run(async () => {
       await api.detections.remove(id, vulnerabilityId)
       toast(`${cve} removed from this asset`)
       vulns.reload()
-    } catch (err) {
-      setError((err as Error).message)
-    }
+    })
   }
 
-  async function remove() {
-    if (!asset.data || !confirm(`Delete the asset "${asset.data.name}"? Its scan results and incidents are deleted with it.`)) return
-    setError(null)
-    try {
+  function remove(a: Asset) {
+    if (!confirm(`Delete the asset "${a.name}"? Its scan results and incidents are deleted with it.`)) return
+    run(async () => {
       await api.assets.remove(id)
       toast('Asset deleted')
-      navigate(`/clients/${asset.data.client_id}`)
-    } catch (err) {
-      setError((err as Error).message)
-    }
+      navigate(`/clients/${a.client_id}`)
+    })
   }
 
   if (asset.loading) return <Loading />
@@ -83,7 +76,7 @@ export function AssetDetail() {
         {isAdmin && (
           <div className="actions">
             <button className="btn" onClick={() => setDialog('asset')}>Edit</button>
-            <button className="btn btn-danger" onClick={remove}>Delete</button>
+            <button className="btn btn-danger" disabled={busy} onClick={() => remove(a)}>Delete</button>
           </div>
         )}
       </div>
@@ -115,10 +108,10 @@ export function AssetDetail() {
                     <td>
                       <div className="actions">
                         {v.status === 'open' && (
-                          <button className="btn btn-sm" onClick={() => remediate(v.vulnerability_id, v.cve_code)}>Mark remediated</button>
+                          <button className="btn btn-sm" disabled={busy} onClick={() => remediate(v.vulnerability_id, v.cve_code)}>Mark remediated</button>
                         )}
                         {isAdmin && (
-                          <button className="btn btn-sm btn-danger" onClick={() => removeDetection(v.vulnerability_id, v.cve_code)}>Delete</button>
+                          <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => removeDetection(v.vulnerability_id, v.cve_code)}>Delete</button>
                         )}
                       </div>
                     </td>
@@ -155,33 +148,19 @@ function ScanForm({ assetId, options, onSaved, onCancel, isAdmin }: {
   onSaved: () => void
   onCancel: () => void
 }) {
-  const today = localToday()
+  const today = localDate()
   const [vulnerabilityId, setVulnerabilityId] = useState('')
   const [date, setDate] = useState(today)
-  const [error, setError] = useState<string | null>(null)
 
-  // One save at a time: a double click must not record it twice
-  const [saving, setSaving] = useState(false)
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (saving) return
-    setSaving(true)
-    try {
-      await api.detections.create({ asset_id: assetId, vulnerability_id: Number(vulnerabilityId), detected_on: date || undefined })
-      onSaved()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(false)
-    }
+  async function submit() {
+    await api.detections.create({ asset_id: assetId, vulnerability_id: Number(vulnerabilityId), detected_on: date })
+    onSaved()
   }
 
   if (!options.length) return <Empty>Every CVE in the catalog is already recorded on this asset.{isAdmin ? ' Add new CVEs in the CVE catalog.' : ' Ask an admin to add the new CVE to the catalog.'}</Empty>
 
   return (
-    <form className="form" onSubmit={submit}>
-      <div className="full"><ErrorMessage message={error} /></div>
+    <Form onSubmit={submit} onCancel={onCancel} submitLabel="Record">
       <Field label="Vulnerability (CVE) *" full>
         <select value={vulnerabilityId} onChange={(e) => setVulnerabilityId(e.target.value)} required autoFocus>
           <option value="">Choose from the catalog…</option>
@@ -193,10 +172,6 @@ function ScanForm({ assetId, options, onSaved, onCancel, isAdmin }: {
       <Field label="Detection date">
         <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
       </Field>
-      <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Record'}</button>
-      </div>
-    </form>
+    </Form>
   )
 }

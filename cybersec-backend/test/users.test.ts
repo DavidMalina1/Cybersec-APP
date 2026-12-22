@@ -60,7 +60,7 @@ describe("PUT /api/users/:id/role", () => {
     expect(taken.body.error).toMatch(/already linked/);
     const missing = await admin().put(role("norole"), { role: "analyst", analyst_id: 999 });
     expect(missing.status).toBe(400);
-    expect(missing.body.error).toBe("Analyst not found");
+    expect(missing.body.error).toBe("Referenced record does not exist");
   });
 
   it("404 for an unknown login, 400 for a malformed ID", async () => {

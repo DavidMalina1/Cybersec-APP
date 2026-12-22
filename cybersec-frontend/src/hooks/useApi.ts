@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 /**
  * A generic hook for loading data from the backend.
  *
- * It takes a function that makes the request (e.g. () => api.clients.list(q)) and a
+ * It takes a function that makes the request (e.g. () => api.clients.list(q)), or null when there is
+ * nothing to load (e.g. a report the user may not see), and a
  * list of dependencies: when a dependency changes (e.g. the search text), the request runs again.
  *
  * It returns:
@@ -12,7 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
  *   error    – the error message, if the request failed
  *   reload() – loads the data again (after you create, update or delete something)
  */
-export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
+export function useApi<T>(fetcher: (() => Promise<T>) | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -21,6 +22,7 @@ export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
   useEffect(() => {
     // `ignore` avoids a classic problem: if the user types quickly in a search box,
     // an old response can arrive after a newer one. Outdated responses are ignored.
+    if (!fetcher) return
     let ignore = false
     setLoading(true)
     setError(null)
@@ -33,7 +35,7 @@ export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
   }, [...deps, version])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
-  return { data, loading, error, reload }
+  return fetcher ? { data, loading, error, reload } : { data: null, loading: false, error: null, reload }
 }
 
 /** The current time, refreshed every minute: for "due in 5 h" labels that must not go stale. */

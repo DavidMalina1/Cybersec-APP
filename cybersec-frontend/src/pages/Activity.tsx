@@ -3,7 +3,6 @@ import { api } from '../api/client'
 import { useApi, useDebounce } from '../hooks/useApi'
 import { ExportButton } from '../components/ExportButton'
 import { AUDIT_COLUMNS } from '../lib/exports'
-import { usePermissions } from '../auth/AuthContext'
 import { IncidentHistory } from '../components/IncidentHistory'
 import { Empty, ErrorMessage, Loading, Modal } from '../components/ui'
 import { describeEvent, formatInstant } from '../utils'
@@ -11,13 +10,10 @@ import { describeEvent, formatInstant } from '../utils'
 // Admins only: the audit log across all incidents, newest first.
 
 export function Activity() {
-  const { isAdmin } = usePermissions()
   const [user, setUser] = useState('')
   const userFilter = useDebounce(user.trim())
-  const log = useApi(() => (isAdmin ? api.audit.list({ limit: 200, user: userFilter }) : Promise.resolve(null)), [userFilter, isAdmin])
+  const log = useApi(() => api.audit.list({ limit: 200, user: userFilter }), [userFilter])
   const [open, setOpen] = useState<number | null>(null) // incident whose full history is shown
-
-  if (!isAdmin) return <ErrorMessage message="Only an administrator can see the activity log." />
 
   return (
     <>

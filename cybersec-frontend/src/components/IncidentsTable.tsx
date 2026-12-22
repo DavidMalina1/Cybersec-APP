@@ -1,75 +1,51 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { INCIDENT_STATUSES, type Incident, type IncidentStatus } from '../api/types'
+import { INCIDENT_STATUSES, type Analyst, type Incident, type IncidentStatus } from '../api/types'
 import { formatDate } from '../utils'
 import { DeadlineBadge, Empty, ErrorMessage, Modal, SeverityBadge } from './ui'
 import { IncidentHistory } from './IncidentHistory'
-import { useToast } from './Toast'
+import { useToast } from './ToastContext'
 import { usePermissions } from '../auth/AuthContext'
-import { useApi } from '../hooks/useApi'
+import { useAction } from '../hooks/useAction'
 
-// The incidents table, used on the Incidents page and on the Analysts page.
+// The incidents table, used on the Incidents and Analysts pages and in "My work" on the dashboard.
 // The status is changed right in the table (F6), through a dropdown.
 // Admins also assign (or reassign) the analyst there, and can delete an incident.
 
 interface Props {
   incidents: Incident[]
   onChanged: () => void   // the parent reloads the data after a change
-  hideAnalyst?: boolean
+  analysts?: Analyst[]    // the team: shows the Analyst column, where an admin assigns the incident
 }
 
-export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
+export function IncidentsTable({ incidents, onChanged, analysts }: Props) {
   const toast = useToast()
   const { canEditIncident, isAdmin } = usePermissions()
-  // The team, for the admin's "assign to" menu (analysts cannot reassign, so they do not need it)
-  const team = useApi(() => (isAdmin ? api.analysts.list() : Promise.resolve(null)), [isAdmin])
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState<number | null>(null) // id of the incident being saved
+  const { run, busy, error } = useAction()
   const [historyOf, setHistoryOf] = useState<Incident | null>(null) // the incident whose history is open
 
-  async function changeStatus(i: Incident, status: IncidentStatus) {
-    setSaving(i.id)
-    setError(null)
-    try {
-      await api.incidents.setStatus(i.id, status) // backend → the set_incident_status function
-      toast(`Incident #${i.id} is now "${status}"`)
+  const save = (change: () => Promise<unknown>, message: string) =>
+    run(async () => {
+      await change()
+      toast(message)
       onChanged()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(null)
-    }
+    })
+
+  function changeStatus(i: Incident, status: IncidentStatus) {
+    // backend → the set_incident_status function
+    save(() => api.incidents.setStatus(i.id, status), `Incident #${i.id} is now "${status}"`)
   }
 
-  async function assign(i: Incident, analystId: string) {
-    setSaving(i.id)
-    setError(null)
-    try {
-      await api.incidents.update(i.id, { analyst_id: analystId ? Number(analystId) : null })
-      const who = team.data?.find((a) => a.id === Number(analystId))
-      toast(who ? `Incident #${i.id} assigned to ${who.first_name} ${who.last_name}` : `Incident #${i.id} is now unassigned`)
-      onChanged()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(null)
-    }
+  function assign(i: Incident, analystId: string) {
+    const who = analysts?.find((a) => a.id === Number(analystId))
+    save(() => api.incidents.update(i.id, { analyst_id: who?.id ?? null }),
+      who ? `Incident #${i.id} assigned to ${who.first_name} ${who.last_name}` : `Incident #${i.id} is now unassigned`)
   }
 
-  async function remove(i: Incident) {
+  function remove(i: Incident) {
     if (!confirm(`Delete incident #${i.id}? Its history stays in the activity log.`)) return
-    setSaving(i.id)
-    setError(null)
-    try {
-      await api.incidents.remove(i.id)
-      toast(`Incident #${i.id} deleted`)
-      onChanged()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setSaving(null)
-    }
+    save(() => api.incidents.remove(i.id), `Incident #${i.id} deleted`)
   }
 
   if (!incidents.length) return <Empty>No incidents.</Empty>
@@ -82,7 +58,7 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
           <thead>
             <tr>
               <th>#</th><th>Date</th><th>Client / asset</th><th>Type</th><th>Description</th>
-              <th>Severity</th><th>Deadline</th>{!hideAnalyst && <th>Analyst</th>}<th>Status</th><th />
+              <th>Severity</th><th>Deadline</th>{analysts && <th>Analyst</th>}<th>Status</th><th />
             </tr>
           </thead>
           <tbody>
@@ -100,19 +76,19 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
                 <td style={{ maxWidth: 280 }}>{i.description ?? '–'}</td>
                 <td><SeverityBadge value={i.severity} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}><DeadlineBadge dueAt={i.due_at} status={i.status} /></td>
-                {!hideAnalyst && (
+                {analysts && (
                   <td>
-                    {isAdmin && team.data ? (
-                      <select value={i.analyst_id ?? ''} disabled={saving === i.id} aria-label={`Analyst of incident ${i.id}`}
+                    {isAdmin && analysts.length > 0 ? (
+                      <select value={i.analyst_id ?? ''} disabled={busy} aria-label={`Analyst of incident ${i.id}`}
                               onChange={(e) => assign(i, e.target.value)}>
                         <option value="">Unassigned</option>
-                        {team.data.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}</option>)}
+                        {analysts.map((a) => <option key={a.id} value={a.id}>{a.first_name} {a.last_name}</option>)}
                       </select>
                     ) : (i.analyst ?? <span className="muted">unassigned</span>)}
                   </td>
                 )}
                 <td>
-                  <select value={i.status} disabled={saving === i.id || !canEditIncident(i)} aria-label={`Status of incident ${i.id}`}
+                  <select value={i.status} disabled={busy || !canEditIncident(i)} aria-label={`Status of incident ${i.id}`}
                           title={canEditIncident(i) ? undefined : 'Only the assigned analyst or an admin can change this'}
                           onChange={(e) => changeStatus(i, e.target.value as IncidentStatus)}
                           className={`status-select status-${i.status.replace(' ', '-')}`}>
@@ -123,7 +99,7 @@ export function IncidentsTable({ incidents, onChanged, hideAnalyst }: Props) {
                   <div className="actions">
                     <button className="btn btn-sm" onClick={() => setHistoryOf(i)}>History</button>
                     {isAdmin && (
-                      <button className="btn btn-sm btn-danger" disabled={saving === i.id} onClick={() => remove(i)}>Delete</button>
+                      <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(i)}>Delete</button>
                     )}
                   </div>
                 </td>

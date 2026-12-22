@@ -1,8 +1,8 @@
 import { Router, type Request } from "express";
 import { query } from "../db.js";
-import { insertRow, updateRow, deleteRow, defined, sendPage } from "../crud.js";
+import { insertRow, updateRow, deleteRow, sendPage } from "../crud.js";
 import { idParam, notFound } from "../errors.js";
-import { adminOnly, incidentScope } from "../auth.js";
+import { adminOnly, analystScope, INCIDENT_SCOPE, isAdmin } from "../auth.js";
 import { clientSchema } from "../schemas.js";
 import { assertEmailDomainExists } from "../email.js";
 
@@ -10,7 +10,6 @@ export const clients = Router();
 
 // Clients' contact details (tax ID, phone, email) are confidential: only admins see them.
 // Analysts get the id and the name, which is all their work needs.
-const isAdmin = (req: Request) => req.user?.role === "admin";
 const columns = (req: Request) => (isAdmin(req) ? "*" : "id, name");
 
 // GET /api/clients?q=gamma   — F4: search by name, or by exact tax ID (admins only)
@@ -62,9 +61,9 @@ clients.get("/:id/history", async (req, res) => {
       `SELECT client_id, client, asset_id, asset, event_type, date, details, severity, status
          FROM v_client_history h
         WHERE client_id = $1
-          AND (event_type <> 'incident' OR $2::int IS NULL OR h.analyst_id = $2 OR h.analyst_id IS NULL)
+          AND (event_type <> 'incident' OR ${INCIDENT_SCOPE(2, "h")})
         ORDER BY date DESC`,
-      [id, incidentScope(req)],
+      [id, analystScope(req)],
     ),
   );
 });
@@ -78,14 +77,14 @@ clients.get("/:id/risk", adminOnly, async (req, res) => {
 
 // F1: create, update, delete
 clients.post("/", adminOnly, async (req, res) => {
-  const data = defined(clientSchema.parse(req.body));
-  if (data.email) await assertEmailDomainExists(data.email as string);
+  const data = clientSchema.parse(req.body);
+  await assertEmailDomainExists(data.email);
   res.status(201).json(await insertRow("clients", data));
 });
 
 clients.patch("/:id", adminOnly, async (req, res) => {
-  const data = defined(clientSchema.partial().parse(req.body));
-  if (data.email) await assertEmailDomainExists(data.email as string);
+  const data = clientSchema.partial().parse(req.body);
+  if (data.email) await assertEmailDomainExists(data.email);
   res.json(await updateRow("clients", { id: idParam(req.params.id) }, data, "Client"));
 });
 

@@ -49,10 +49,14 @@ src/
     client.ts              every request to the backend (one function per endpoint)
   hooks/
     useApi.ts              loading data (loading / error / reload) + debounce
+    useAction.ts           saving, deleting…: one at a time, with its error message
+    useFields.ts           the text fields of a form
   components/
     Layout.tsx             the side menu + the content area
-    ui.tsx                 badges, messages, modal window, form fields
-    Toast.tsx              short notifications (React Context)
+    ui.tsx                 badges, messages, modal window, form fields, number cards
+    Form.tsx               the frame of every form in a window: error, fields, Cancel / Save
+    ToastContext.ts        useToast(): shows a short notification
+    Toast.tsx              draws the notifications
     MonthlyChart.tsx       the monthly incidents chart (F8)
     ClientForm.tsx         create/edit a client (F1)
     PhoneInput.tsx         phone field: country menu (prefix) + number

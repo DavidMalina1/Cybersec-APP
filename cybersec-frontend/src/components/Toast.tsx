@@ -2,9 +2,8 @@
 // We use React Context: a "channel" through which a value reaches every component
 // inside <ToastProvider>, without passing it by hand from parent to child.
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
-
-const ToastContext = createContext<(message: string) => void>(() => {})
+import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { ToastContext } from './ToastContext'
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<string | null>(null)
@@ -23,6 +22,3 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     </ToastContext.Provider>
   )
 }
-
-/** In any component: const toast = useToast(); toast('Saved'). */
-export const useToast = () => useContext(ToastContext)

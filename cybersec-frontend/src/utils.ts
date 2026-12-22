@@ -11,10 +11,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function formatDate(value: string | null | undefined, withTime = true): string {
   if (!value) return '–'
   if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(value)) {
-    const d = new Date(value)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    const date = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
-    return withTime && (d.getHours() || d.getMinutes()) ? `${date}, ${pad(d.getHours())}:${pad(d.getMinutes())}` : date
+    value = localDateTime(new Date(value))
   }
   const m = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/)
   if (!m) return value
@@ -30,14 +27,18 @@ export function formatMonth(value: string): string {
 }
 
 /**
- * Today's date in the browser's time zone, as <input type="date"> needs it: "2026-11-24".
- * (toISOString() alone gives the UTC date, which is still "yesterday" just after midnight in Romania.)
+ * A moment in the browser's time zone, as <input type="datetime-local"> needs it: "2026-11-24T16:30".
+ * (toISOString() alone gives the UTC time, which is still "yesterday" just after midnight in Romania.)
  */
-export function localToday(): string {
-  const d = new Date()
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
-  return d.toISOString().slice(0, 10)
+export function localDateTime(d = new Date()): string {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
+
+/** Its date only, as <input type="date"> needs it: "2026-11-24". */
+export const localDate = (d = new Date()) => localDateTime(d).slice(0, 10)
+
+/** The same rule as the backend's format check (the backend also checks that the domain exists). */
+export const isValidEmail = (email: string | null | undefined) => !!email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
 
 /** Turns empty form fields into null, so the backend stores them as "no value". */
 export function emptyToNull<T extends Record<string, unknown>>(obj: T): T {
@@ -51,9 +52,8 @@ export function emptyToNull<T extends Record<string, unknown>>(obj: T): T {
  * Used for the audit log, which stores real timestamps (TIMESTAMPTZ).
  */
 export function formatInstant(iso: string): string {
-  const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const local = localDateTime(new Date(iso))
+  return `${formatDate(local, false)}, ${local.slice(11)}`
 }
 
 const FIELD_LABELS: Record<string, string> = {

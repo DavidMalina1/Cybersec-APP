@@ -1,19 +1,19 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { api } from '../api/client'
 import type { Analyst } from '../api/types'
+import { useAction } from '../hooks/useAction'
 import { useApi } from '../hooks/useApi'
+import { useFields } from '../hooks/useFields'
+import { Form } from '../components/Form'
 import { IncidentsTable } from '../components/IncidentsTable'
 import { Empty, ErrorMessage, Field, Loading, Modal } from '../components/ui'
-import { useToast } from '../components/Toast'
-import { emptyToNull } from '../utils'
+import { useToast } from '../components/ToastContext'
+import { emptyToNull, isValidEmail } from '../utils'
 import { useAuth, usePermissions } from '../auth/AuthContext'
 
 // F5: the team, and the open incidents assigned to each analyst.
 // Admins see everyone's incidents and email addresses, and add or edit analysts.
 // An analyst sees colleagues' names only, and their own incidents (need-to-know).
-
-/** The same rule as the backend's format check (the backend also checks that the domain exists). */
-const looksValid = (email: string | null) => !!email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
 
 export function Analysts() {
   const analysts = useApi(() => api.analysts.list())
@@ -21,28 +21,22 @@ export function Analysts() {
   const { isAdmin } = usePermissions()
   // An analyst starts on their own incidents; an admin picks someone
   const [selected, setSelected] = useState<number | null>(isAdmin ? null : (me?.analyst_id ?? null))
-  // The request starts only once an analyst is selected
-  const incidents = useApi(() => (selected ? api.analysts.incidents(selected) : Promise.resolve(null)), [selected])
   const [editing, setEditing] = useState<Analyst | 'new' | null>(null)
   const toast = useToast()
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { run, busy, error } = useAction()
 
-  async function remove(a: Analyst) {
+  function remove(a: Analyst) {
     if (!confirm(`Delete the analyst ${a.first_name} ${a.last_name}? (Refused while incidents are still assigned to them: reassign those first.)`)) return
-    setDeleteError(null)
-    try {
+    run(async () => {
       await api.analysts.remove(a.id)
       toast('Analyst deleted')
       if (selected === a.id) setSelected(null)
       analysts.reload()
-    } catch (err) {
-      // e.g. the analyst still has a login: remove its role on the Users page first
-      setDeleteError((err as Error).message)
-    }
+    })
   }
 
   const analyst = analysts.data?.find((a) => a.id === selected)
-  const missingEmail = isAdmin ? (analysts.data?.filter((a) => !looksValid(a.email)) ?? []) : []
+  const missingEmail = isAdmin ? (analysts.data?.filter((a) => !isValidEmail(a.email)) ?? []) : []
 
   return (
     <>
@@ -62,7 +56,7 @@ export function Analysts() {
       )}
 
       <section className="card">
-        <ErrorMessage message={analysts.error ?? deleteError} />
+        <ErrorMessage message={analysts.error ?? error} />
         {analysts.loading ? <Loading /> : (
           <table>
             <thead><tr><th>Name</th><th>Specialization</th>{isAdmin && <th>Email</th>}<th /></tr></thead>
@@ -75,7 +69,7 @@ export function Analysts() {
                   </td>
                   <td>{a.specialization ?? '–'}</td>
                   {isAdmin && (
-                    <td>{looksValid(a.email) ? a.email : <span className="badge badge-bad">! {a.email ?? 'missing'}</span>}</td>
+                    <td>{isValidEmail(a.email) ? a.email : <span className="badge badge-bad">! {a.email ?? 'missing'}</span>}</td>
                   )}
                   <td>
                     <div className="actions">
@@ -85,7 +79,7 @@ export function Analysts() {
                         </button>
                       )}
                       {isAdmin && <button className="btn btn-sm" onClick={() => setEditing(a)}>Edit</button>}
-                      {isAdmin && <button className="btn btn-sm btn-danger" onClick={() => remove(a)}>Delete</button>}
+                      {isAdmin && <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(a)}>Delete</button>}
                     </div>
                   </td>
                 </tr>
@@ -98,10 +92,8 @@ export function Analysts() {
       {analyst && (
         <section className="card">
           <h2>Open incidents assigned to {analyst.id === me?.analyst_id ? 'you' : `${analyst.first_name} ${analyst.last_name}`}</h2>
-          <ErrorMessage message={incidents.error} />
-          {incidents.loading && !incidents.data ? <Loading /> : !incidents.data?.length
-            ? <Empty>No open incidents. Everything is resolved.</Empty>
-            : <IncidentsTable incidents={incidents.data} onChanged={incidents.reload} hideAnalyst />}
+          {/* the key starts afresh for another analyst, so the previous one's incidents never show under this name */}
+          <OpenIncidents key={analyst.id} analystId={analyst.id} />
         </section>
       )}
 
@@ -115,36 +107,31 @@ export function Analysts() {
   )
 }
 
+function OpenIncidents({ analystId }: { analystId: number }) {
+  const { data, loading, error, reload } = useApi(() => api.analysts.incidents(analystId), [analystId])
+  if (loading && !data) return <Loading />
+  if (error) return <ErrorMessage message={error} />
+  if (!data?.length) return <Empty>No open incidents. Everything is resolved.</Empty>
+  return <IncidentsTable incidents={data} onChanged={reload} />
+}
+
 function AnalystForm({ analyst, onSaved, onCancel }: { analyst: Analyst | null; onSaved: () => void; onCancel: () => void }) {
-  const [form, setForm] = useState({
+  const [form, set] = useFields({
     last_name: analyst?.last_name ?? '',
     first_name: analyst?.first_name ?? '',
     email: analyst?.email ?? '',
     specialization: analyst ? (analyst.specialization ?? '') : 'SOC',
   })
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const set = (f: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [f]: e.target.value })
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    setSaving(true)
-    setError(null)
-    try {
-      const data = { ...emptyToNull(form), email: form.email.trim() }
-      if (analyst) await api.analysts.update(analyst.id, data)
-      else await api.analysts.create(data)
-      onSaved()
-    } catch (err) {
-      // e.g. "The email domain "gmail.con" does not exist..." or "Another analyst already has this email address"
-      setError((err as Error).message)
-      setSaving(false)
-    }
+  async function submit() {
+    const data = { ...emptyToNull(form), email: form.email.trim() }
+    if (analyst) await api.analysts.update(analyst.id, data)
+    else await api.analysts.create(data)
+    onSaved()
   }
 
   return (
-    <form className="form" onSubmit={submit}>
-      <div className="full"><ErrorMessage message={error} /></div>
+    <Form onSubmit={submit} onCancel={onCancel}>
       <Field label="First name *"><input value={form.first_name} onChange={set('first_name')} required maxLength={50} autoFocus /></Field>
       <Field label="Last name *"><input value={form.last_name} onChange={set('last_name')} required maxLength={50} /></Field>
       <Field label="Email *">
@@ -160,10 +147,6 @@ function AnalystForm({ analyst, onSaved, onCancel }: { analyst: Analyst | null; 
       <div className="full muted" style={{ fontSize: '0.85rem' }}>
         The email is required. Its domain is checked, so a typo such as "gmail.con" is refused.
       </div>
-      <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-      </div>
-    </form>
+    </Form>
   )
 }

@@ -9,12 +9,16 @@ import { HttpError, notFound } from "./errors.js";
 
 const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
+/** The fields that were sent (Zod may leave the missing optional ones in the object as undefined). */
+const sentFields = (data: Record<string, unknown>) => Object.entries(data).filter(([, value]) => value !== undefined);
+
 export async function insertRow(table: string, data: Record<string, unknown>) {
-  const cols = Object.keys(data);
+  const fields = sentFields(data);
+  const cols = fields.map(([col]) => col);
   const sql = `INSERT INTO ${quote(table)} (${cols.map(quote).join(", ")})
                VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})
                RETURNING *`;
-  const [row] = await query(sql, Object.values(data));
+  const [row] = await query(sql, fields.map(([, value]) => value));
   return row;
 }
 
@@ -24,14 +28,15 @@ export async function updateRow(
   data: Record<string, unknown>,
   label: string,
 ) {
-  const cols = Object.keys(data);
+  const fields = sentFields(data);
+  const cols = fields.map(([col]) => col);
   if (cols.length === 0) throw new HttpError(400, "No fields to update were sent");
   const whereCols = Object.keys(where);
   const sql = `UPDATE ${quote(table)}
                SET ${cols.map((c, i) => `${quote(c)} = $${i + 1}`).join(", ")}
                WHERE ${whereCols.map((c, i) => `${quote(c)} = $${cols.length + i + 1}`).join(" AND ")}
                RETURNING *`;
-  const [row] = await query(sql, [...Object.values(data), ...Object.values(where)]);
+  const [row] = await query(sql, [...fields.map(([, value]) => value), ...Object.values(where)]);
   if (!row) throw notFound(label);
   return row;
 }
@@ -69,7 +74,3 @@ export async function sendPage(res: Response, reqQuery: unknown, sql: string, pa
   ]);
   res.set("X-Total-Count", String(total)).json(rows);
 }
-
-/** Removes undefined fields (Zod leaves them like that when they were not sent). */
-export const defined = <T extends Record<string, unknown>>(obj: T) =>
-  Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));

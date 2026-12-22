@@ -162,7 +162,7 @@ A login without a role can sign in but sees a "No access yet" page.
 
 ## Tests
 
-173 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
+174 automated API tests cover login (expired, forged and wrong-audience tokens), roles, the audit log,
 rate limits and security headers, what analysts may not see, email and phone validation, error codes, search,
 pagination, time zones, user management, the NVD import (against a fake NVD), deadlines and workload, the risk
 score and the reports. They start their own throwaway PostgreSQL, so they never touch the real database:
