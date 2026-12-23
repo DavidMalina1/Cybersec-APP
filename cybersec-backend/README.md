@@ -62,6 +62,7 @@ test one).
 | `test/confidential.test.ts` | what analysts may not see: client contacts, colleagues' emails, others' incidents, reports |
 | `test/validation.test.ts` | analyst and client emails (required, valid, domain exists, unique), phone numbers by country, dates, IP search with client filter |
 | `test/report-fixes.test.ts` | odd input (huge IDs, NUL characters), empty optional fields, CVE format, deleting a login that is in the audit log |
+| `test/invalid-input.test.ts` | broken requests, impossible dates and CVE codes, invisible names, text after a phone number, one's own role |
 | `test/audit.test.ts` | who/what/when is logged, unchanged edits and failed writes leave no trace, append-only, no user leaking between requests |
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).

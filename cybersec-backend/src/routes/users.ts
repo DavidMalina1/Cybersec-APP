@@ -20,7 +20,8 @@ const SELECT_USER = `
     LEFT JOIN analysts an  ON an.id = r.analyst_id`;
 
 const userIdParam = (value: unknown) => {
-  const parsed = z.uuid().safeParse(value);
+  // Lower case, as the database writes it: otherwise an admin could pass assertNotSelf with their ID in capitals
+  const parsed = z.uuid().toLowerCase().safeParse(value);
   if (!parsed.success) throw new HttpError(400, `Invalid user ID: "${value}"`);
   return parsed.data;
 };

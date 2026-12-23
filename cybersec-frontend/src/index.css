@@ -110,6 +110,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #bfd3fb; border-c
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field input, .field select, .field textarea { min-width: 0; } /* never wider than the form */
 .field label { font-size: 0.85rem; font-weight: 600; }
+.email-hint { background: var(--warn-bg); color: var(--warn); padding: 6px 8px; border-radius: 6px; font-size: 0.8rem; overflow-wrap: anywhere; }
 .form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 /* ---------- Messages ---------- */

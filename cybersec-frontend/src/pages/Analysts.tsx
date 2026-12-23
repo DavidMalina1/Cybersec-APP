@@ -6,6 +6,7 @@ import { useApi } from '../hooks/useApi'
 import { useFields } from '../hooks/useFields'
 import { Form } from '../components/Form'
 import { IncidentsTable } from '../components/IncidentsTable'
+import { EmailInput } from '../components/EmailInput'
 import { Empty, ErrorMessage, Field, Loading, Modal } from '../components/ui'
 import { useToast } from '../components/ToastContext'
 import { emptyToNull, isValidEmail } from '../utils'
@@ -122,6 +123,7 @@ function AnalystForm({ analyst, onSaved, onCancel }: { analyst: Analyst | null; 
     email: analyst?.email ?? '',
     specialization: analyst ? (analyst.specialization ?? '') : 'SOC',
   })
+  const setEmail = (email: string) => set('email')({ target: { value: email } })
 
   async function submit() {
     const data = { ...emptyToNull(form), email: form.email.trim() }
@@ -135,8 +137,7 @@ function AnalystForm({ analyst, onSaved, onCancel }: { analyst: Analyst | null; 
       <Field label="First name *"><input value={form.first_name} onChange={set('first_name')} required maxLength={50} autoFocus /></Field>
       <Field label="Last name *"><input value={form.last_name} onChange={set('last_name')} required maxLength={50} /></Field>
       <Field label="Email *">
-        <input type="email" value={form.email} onChange={set('email')} required maxLength={100}
-               placeholder="maria.ionescu@cybersec.ro" />
+        <EmailInput value={form.email} onChange={setEmail} placeholder="maria.ionescu@cybersec.ro" />
       </Field>
       <Field label="Specialization">
         <select value={form.specialization} onChange={set('specialization')}>

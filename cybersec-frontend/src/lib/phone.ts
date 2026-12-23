@@ -1,4 +1,4 @@
-import { getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js'
+import { getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/max' // the same rules as the backend
 import examples from 'libphonenumber-js/mobile/examples'
 
 // Phone numbers are stored in international format without spaces (E.164: +40722000111).
@@ -27,7 +27,7 @@ export function splitPhone(e164: string | null | undefined): { country: CountryC
 /** Checks the number typed for a country. `value` is what the API receives (E.164), or null if empty. */
 export function checkPhone(country: CountryCode, national: string): { value: string | null; error: string | null } {
   if (!national.trim()) return { value: null, error: null }
-  if (/[a-z]/i.test(national)) return { value: null, error: 'A phone number has only digits' }
+  if (!/^[\d\s()+./-]+$/.test(national)) return { value: null, error: 'A phone number has only digits' }
   const phone = parsePhoneNumberFromString(national, country)
   if (!phone || !phone.isValid() || (phone.country && phone.country !== country && phone.countryCallingCode !== getCountryCallingCode(country))) {
     return { value: null, error: `Not a valid ${names.of(country)} number. Example: ${examplePhone(country)}` }

@@ -6,9 +6,16 @@ import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 
 // Text never contains the NUL character (Postgres refuses it; it is also a classic injection trick)
 const noNul = (s: string) => !s.includes(String.fromCharCode(0));
+// Only spaces or characters that show nothing (zero-width space, soft hyphen, blank Hangul and Braille…)
+const looksEmpty = (s: string) => !s.replace(/[\p{C}\p{Z}\u115F\u1160\u2800\u3164\uFFA0]/gu, "");
 const text = (max: number) =>
-  z.string().trim().min(1, "Required").max(max).refine(noNul, "The text contains an invalid character");
-// An optional text: empty or only spaces is stored as "no value" (NULL), not as "" (which would also
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((s) => !looksEmpty(s), "Required")
+    .refine(noNul, "The text contains an invalid character");
+// An optional text: one that looks empty is stored as "no value" (NULL), not as "" (which would also
 // count as a duplicate in a unique column such as the tax ID)
 const optionalText = (max: number) =>
   z
@@ -16,7 +23,7 @@ const optionalText = (max: number) =>
     .trim()
     .max(max)
     .refine(noNul, "The text contains an invalid character")
-    .transform((s) => s || null)
+    .transform((s) => (looksEmpty(s) ? null : s))
     .nullish();
 // A row's ID: a positive whole number that fits the database's INTEGER
 export const dbId = z.number().int().positive().max(2_147_483_647);
@@ -28,7 +35,16 @@ export const cveCode = z
   .string()
   .trim()
   .toUpperCase()
-  .pipe(z.string().regex(/^CVE-\d{4}-\d{4,}$/, "Invalid CVE code (format: CVE-2021-44228)").max(20));
+  .pipe(z.string().regex(/^CVE-\d{4}-\d{4,}$/, "Invalid CVE code (format: CVE-2021-44228)").max(20))
+  .refine((code) => {
+    const [, year, number] = code.split("-").map(Number);
+    return year >= 1999 && year <= new Date().getFullYear() + 1 && number > 0; // the CVE list starts in 1999
+  }, "This CVE code cannot exist: check the year and the number");
+
+// Older dates are typing mistakes (year 0001, 0206…) and would distort the monthly report
+const EARLIEST_DATE = "2000-01-01";
+const TOO_OLD = `The date cannot be before ${EARLIEST_DATE}`;
+
 // An exact moment with its time zone, e.g. 2026-11-24T14:30:00.000Z or 2026-11-24T16:30:00+02:00
 // (a time without a zone would be ambiguous: Romanian time? UTC?)
 const momentString = z.iso.datetime({
@@ -47,6 +63,7 @@ const ipAddress = z
 const latestToday = () => new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
 const dateString = z.iso
   .date({ error: "Invalid date (format: 2026-11-09)" })
+  .refine((s) => s >= EARLIEST_DATE, TOO_OLD)
   .refine((s) => s <= latestToday(), "The date cannot be in the future");
 
 // An email address: trimmed, lower case (Maria@x.ro = maria@x.ro), in a valid format.
@@ -67,6 +84,11 @@ const phoneNumber = z
     const phone = parsePhoneNumberFromString(s);
     if (!s.startsWith("+") || !phone) {
       ctx.addIssue({ code: "custom", message: "Choose the country and enter the phone number (e.g. +40 722 000 111)" });
+      return z.NEVER;
+    }
+    // The library ignores any text after the number ("+40 722 000 111 abc")
+    if (!/^\+[\d\s().\/-]+$/.test(s)) {
+      ctx.addIssue({ code: "custom", message: "A phone number has only digits" });
       return z.NEVER;
     }
     // "+40 0314151": the library drops the 0 and reads another number; every digit typed must be kept
@@ -118,6 +140,7 @@ export const assetSchema = z.object({
 
 export const incidentSchema = z.object({
   occurred_at: momentString
+    .refine((s) => Date.parse(s) >= Date.parse(EARLIEST_DATE), TOO_OLD)
     .refine((s) => Date.parse(s) <= Date.now() + 5 * 60_000, "The incident cannot have happened in the future")
     .optional(),
   type: optionalText(50),

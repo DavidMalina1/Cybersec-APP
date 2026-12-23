@@ -40,6 +40,7 @@ src/
     csv.ts                 CSV export, safe against formula injection (+ csv.test.ts)
     exports.ts             the columns of each export
     phone.ts               phone numbers: countries and prefixes, checking, formatting (+ phone.test.ts)
+    emailTypo.ts           "Did you mean gmail.com?" for likely typos (+ emailTypo.test.ts)
     deadline.ts            "overdue by 3 days" / "due in 5 h" labels (+ deadline.test.ts)
   auth/
     AuthContext.ts         useAuth(): session, role, signOut; usePermissions(): what the user may do
@@ -60,6 +61,7 @@ src/
     MonthlyChart.tsx       the monthly incidents chart (F8)
     ClientForm.tsx         create/edit a client (F1)
     PhoneInput.tsx         phone field: country menu (prefix) + number
+    EmailInput.tsx         email field: warns about a likely typo and offers to correct it
     PhoneText.tsx          a phone number as text; an invalid old one is flagged
     AssetForm.tsx          create/edit an asset (F1)
     IncidentsTable.tsx     incidents table: status change (F6), History; admins also assign and delete

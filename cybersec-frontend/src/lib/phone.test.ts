@@ -16,6 +16,9 @@ describe('phone numbers', () => {
   it('refuses a number that is too short or has letters, and leaves an empty one out', () => {
     expect(checkPhone('RO', '0722 000').error).toMatch(/Not a valid Romania number/)
     expect(checkPhone('RO', 'sdfds').error).toBe('A phone number has only digits')
+    expect(checkPhone('RO', '0722000111😀').error).toBe('A phone number has only digits')
+    expect(checkPhone('RO', '0722 000 111 #123').error).toBe('A phone number has only digits')
+    expect(checkPhone('RO', '0200000000').error).toMatch(/Not a valid Romania number/) // right length, unused prefix
     expect(checkPhone('RO', '  ')).toEqual({ value: null, error: null })
   })
 

@@ -5,6 +5,7 @@ import { emptyToNull } from '../utils'
 import { useFields } from '../hooks/useFields'
 import { Form } from './Form'
 import { Field } from './ui'
+import { EmailInput } from './EmailInput'
 import { PhoneInput } from './PhoneInput'
 import { checkPhone, splitPhone } from '../lib/phone'
 
@@ -23,6 +24,7 @@ export function ClientForm({ client, onSaved, onCancel }: Props) {
     tax_id: client?.tax_id ?? '',
     email: client?.email ?? '',
   })
+  const setEmail = (email: string) => set('email')({ target: { value: email } })
   // The phone number: a country from the menu (its dialing code) + the number, checked as it is typed
   const [phone, setPhone] = useState(() => splitPhone(client?.phone))
   const phoneCheck = checkPhone(phone.country, phone.national)
@@ -42,8 +44,7 @@ export function ClientForm({ client, onSaved, onCancel }: Props) {
         <input value={form.tax_id} onChange={set('tax_id')} maxLength={15} placeholder="RO12345678" />
       </Field>
       <Field label="Email *">
-        <input type="email" value={form.email} onChange={set('email')} required maxLength={100}
-               placeholder="office@company.ro" />
+        <EmailInput value={form.email} onChange={setEmail} placeholder="office@company.ro" />
       </Field>
       <Field label="Phone" full>
         <PhoneInput country={phone.country} national={phone.national} error={phoneCheck.error}

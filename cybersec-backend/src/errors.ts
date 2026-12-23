@@ -26,6 +26,9 @@ const PG_ERRORS: Record<string, { status: number; message: string }> = {
   "23502": { status: 400, message: "A required field is missing" },
   "22P02": { status: 400, message: "Invalid format for a field" },
   "22003": { status: 400, message: "A number is out of range" },
+  "22008": { status: 400, message: "A date or time is out of range" },
+  "22009": { status: 400, message: "Invalid time zone" },
+  "22P05": { status: 400, message: "The text contains an invalid character" },
   "22021": { status: 400, message: "The text contains an invalid character" },
   "22001": { status: 400, message: "A value is too long" },
 };
@@ -61,6 +64,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   }
   if (err?.type === "entity.too.large") {
     res.status(413).json({ error: "The request body is too large" });
+    return;
+  }
+  // Any other request Express cannot read: a broken address ("/clients/%ZZ"), an unknown charset or compression
+  if (err?.status >= 400 && err?.status < 500) {
+    res.status(err.status).json({ error: "The request could not be read: check its address and headers" });
     return;
   }
   if (err instanceof ZodError) {
